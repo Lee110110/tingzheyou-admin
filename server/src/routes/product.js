@@ -193,9 +193,56 @@ router.get('/all', wrap(async (req, res) => {
   ok(res, list);
 }));
 
+// 跨商品 SKU 检索（定价方案「按条件圈选」用）。必须注册在 /:id 之前，否则会被 /:id 吞掉
+// keyword：商品 / SKU / 景区名称；level：5A/4A/OTHER（景区管理的景区级别）；cardType：DURATION/COUNT
+router.get('/sku/search', wrap(async (req, res) => {
+  const where = ['s.is_deleted = 0', 'p.is_deleted = 0'];
+  const params = [];
+  if (req.query.keyword) {
+    where.push('(p.name LIKE ? OR s.name LIKE ? OR a.name LIKE ?)');
+    const kw = like(req.query.keyword);
+    params.push(kw, kw, kw);
+  }
+  if (req.query.level) { where.push('a.level = ?'); params.push(req.query.level); }
+  if (req.query.cardType) { where.push('s.card_type = ?'); params.push(req.query.cardType); }
+  const whereSql = where.join(' AND ');
+  const total = (await queryOne(
+    `SELECT COUNT(*) AS c
+     FROM product_sku s
+     JOIN product p ON p.id = s.product_id AND p.is_deleted = 0
+     LEFT JOIN scenic_area a ON a.id = p.scenic_area_id
+     WHERE ${whereSql}`,
+    params
+  )).c;
+  // 单次圈选上限 500 行，超出由前端提示细化筛选条件
+  const LIMIT = 500;
+  const rows = await query(
+    `SELECT s.id AS sku_id, s.name AS sku_name, s.card_type, s.platforms, s.base_price, s.original_price,
+       p.id AS product_id, p.name AS product_name, a.level, a.name AS scenic_area_name
+     FROM product_sku s
+     JOIN product p ON p.id = s.product_id AND p.is_deleted = 0
+     LEFT JOIN scenic_area a ON a.id = p.scenic_area_id
+     WHERE ${whereSql}
+     ORDER BY p.id DESC, s.id DESC
+     LIMIT ${LIMIT}`,
+    params
+  );
+  ok(res, {
+    list: rows.map(r => ({
+      skuId: r.sku_id, skuName: r.sku_name, cardType: r.card_type,
+      platforms: r.platforms, basePrice: r.base_price, originalPrice: r.original_price,
+      productId: r.product_id, productName: r.product_name,
+      level: r.level, scenicAreaName: r.scenic_area_name,
+    })),
+    total,
+    truncated: total > LIMIT,
+  });
+}));
+
 router.get('/:id', wrap(async (req, res) => {
   const product = await queryOne(
-    `SELECT p.*, (SELECT sa.name FROM scenic_area sa WHERE sa.id = p.scenic_area_id) AS scenic_area_name
+    `SELECT p.*, (SELECT sa.name FROM scenic_area sa WHERE sa.id = p.scenic_area_id) AS scenic_area_name,
+       (SELECT sa.level FROM scenic_area sa WHERE sa.id = p.scenic_area_id) AS scenic_level
      FROM product p WHERE p.id = ? AND p.is_deleted = 0`,
     [req.params.id]
   );

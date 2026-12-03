@@ -46,6 +46,7 @@ export const scenicApi = {
 export const productApi = {
   list: params => get('/product/list', params),
   all: keyword => get('/product/all', { keyword }),
+  searchSkus: params => get('/product/sku/search', params),
   detail: id => get(`/product/${id}`),
   create: data => post('/product', data),
   update: (id, data) => put(`/product/${id}`, data),

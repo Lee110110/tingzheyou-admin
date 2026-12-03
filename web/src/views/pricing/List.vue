@@ -145,30 +145,80 @@
         </el-row>
 
         <el-form-item label="定价 SKU" required>
-          <div class="sku-picker">
-            <el-select v-model="pickerProductId" filterable placeholder="选择商品载入 SKU" style="width: 220px" @change="loadProductSkus">
-              <el-option v-for="p in productOptions" :key="p.id" :value="p.id" :label="p.name" />
-            </el-select>
-            <el-button type="primary" plain style="margin-left: 8px" :disabled="!pendingSkus.length" @click="addPickedSkus">
-              添加已选（{{ pendingSkus.length }}）
-            </el-button>
-            <el-button v-if="pendingSkus.length" link type="danger" style="margin-left: 8px" @click="clearPicked">清空已选</el-button>
+          <div class="sku-picker" style="width: 100%; margin-bottom: 8px">
+            <el-radio-group v-model="pickMode">
+              <el-radio-button value="byProduct">按商品添加</el-radio-button>
+              <el-radio-button value="byFilter">按条件圈选</el-radio-button>
+            </el-radio-group>
           </div>
-          <el-table
-            v-if="pickerSkus.length" ref="pickerTable" :data="pickerSkus" size="small" style="margin-top: 8px"
-            @selection-change="sel => (pickerSelected = sel)"
-          >
-            <el-table-column type="selection" width="40" />
-            <el-table-column prop="name" label="SKU" min-width="100" />
-            <el-table-column label="卡类型" width="80">
-              <template #default="{ row }">{{ row.card_type === 'COUNT' ? '次卡' : '时长卡' }}</template>
-            </el-table-column>
-            <el-table-column label="可售卖渠道" min-width="140">
-              <template #default="{ row }">{{ parsePlatforms(row.platforms).map(p => PLAN_CHANNEL_LABELS[p] || p).join('、') || '-' }}</template>
-            </el-table-column>
-          </el-table>
-          <div v-if="pendingSkus.length" class="dim" style="margin-top: 6px">
-            待添加 {{ pendingSkus.length }} 个 SKU（切换商品勾选会保留，已在清单中的自动跳过）
+
+          <!-- 模式一：按商品添加（原有交互，商品少时逐个挑选） -->
+          <template v-if="pickMode === 'byProduct'">
+            <div class="sku-picker">
+              <el-select v-model="pickerProductId" filterable placeholder="选择商品载入 SKU" style="width: 220px" @change="loadProductSkus">
+                <el-option v-for="p in productOptions" :key="p.id" :value="p.id" :label="p.name" />
+              </el-select>
+              <el-button type="primary" plain style="margin-left: 8px" :disabled="!pendingSkus.length" @click="addPickedSkus">
+                添加已选（{{ pendingSkus.length }}）
+              </el-button>
+              <el-button v-if="pendingSkus.length" link type="danger" style="margin-left: 8px" @click="clearPicked">清空已选</el-button>
+            </div>
+            <el-table
+              v-if="pickerSkus.length" ref="pickerTable" :data="pickerSkus" size="small" style="margin-top: 8px"
+              @selection-change="sel => (pickerSelected = sel)"
+            >
+              <el-table-column type="selection" width="40" />
+              <el-table-column prop="productName" label="商品" min-width="140" />
+              <el-table-column prop="skuName" label="SKU" min-width="80" />
+              <el-table-column prop="areaText" label="景区" min-width="110" />
+              <el-table-column label="卡类型" width="70">
+                <template #default="{ row }">{{ CARD_TYPE_LABELS[row.cardType] || row.cardType }}</template>
+              </el-table-column>
+              <el-table-column label="可售卖渠道" min-width="130">
+                <template #default="{ row }">{{ parsePlatforms(row.platforms).map(p => PLAN_CHANNEL_LABELS[p] || p).join('、') || '-' }}</template>
+              </el-table-column>
+            </el-table>
+            <div v-if="pendingSkus.length" class="dim" style="margin-top: 6px">
+              待添加 {{ pendingSkus.length }} 个 SKU（切换商品勾选会保留，已在清单中的自动跳过）
+            </div>
+          </template>
+
+          <!-- 模式二：按条件圈选（商品多时按级别/卡类型/关键词一次圈选 SKU） -->
+          <div v-else style="width: 100%">
+            <div class="filter-row">
+              <el-input v-model="skuFilter.keyword" placeholder="商品 / SKU / 景区名称" clearable style="width: 200px" @keyup.enter="searchSkus" />
+              <el-select v-model="skuFilter.level" placeholder="景区级别" clearable style="width: 110px">
+                <el-option v-for="o in SCENIC_LEVEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+              </el-select>
+              <el-select v-model="skuFilter.cardType" placeholder="卡类型" clearable style="width: 100px">
+                <el-option v-for="o in CARD_TYPE_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+              </el-select>
+              <el-button type="primary" plain :loading="searchingSkus" @click="searchSkus">查询</el-button>
+            </div>
+            <el-table
+              v-if="filterSkus.length" ref="filterTable" :data="filterSkus" size="small" max-height="300" style="margin-top: 8px"
+              @selection-change="sel => (filterSelected = sel)"
+            >
+              <el-table-column type="selection" width="40" />
+              <el-table-column prop="productName" label="商品" min-width="140" />
+              <el-table-column prop="skuName" label="SKU" min-width="80" />
+              <el-table-column prop="areaText" label="景区" min-width="110" />
+              <el-table-column label="卡类型" width="70">
+                <template #default="{ row }">{{ CARD_TYPE_LABELS[row.cardType] || row.cardType }}</template>
+              </el-table-column>
+              <el-table-column label="可售卖渠道" min-width="130">
+                <template #default="{ row }">{{ parsePlatforms(row.platforms).map(p => PLAN_CHANNEL_LABELS[p] || p).join('、') || '-' }}</template>
+              </el-table-column>
+            </el-table>
+            <div class="filter-row" style="margin-top: 8px">
+              <el-button type="primary" plain :disabled="!filterSelected.length" :loading="addingFilter" @click="addFilterSkus">
+                加入清单（{{ filterSelected.length }}）
+              </el-button>
+              <div v-if="filterSkus.length" class="dim">
+                匹配 {{ filterTotal }} 个，已选 {{ filterSelected.length }} 个<template v-if="filterTruncated">（结果超过 500 已截断，请细化筛选条件）</template>；已配置过价格的 SKU 会预填，其余可用下方批量设置
+              </div>
+              <div v-else class="dim">输入条件查询匹配的 SKU，勾选后一次加入定价清单；不带条件查询则匹配全部</div>
+            </div>
           </div>
         </el-form-item>
 
@@ -281,12 +331,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
 import { pricingApi, productApi } from '../../api';
 import {
   PLAN_AUDIENCE_OPTIONS, PLAN_AUDIENCE_LABELS, PLAN_CHANNEL_OPTIONS, PLAN_CHANNEL_LABELS,
   PLAN_STATUS_OPTIONS, PLAN_STATUS_LABELS, PAGE_SIZE,
+  SCENIC_LEVEL_OPTIONS, SCENIC_LEVEL_LABELS, CARD_TYPE_OPTIONS, CARD_TYPE_LABELS,
 } from '../../constants';
 import PriceInput from '../../components/PriceInput.vue';
 
@@ -310,6 +361,17 @@ const pickerSelected = ref([]);
 const pickerTable = ref(null);
 // 跨商品累积勾选：切换商品不清空，添加时统一并入定价清单
 const pickedSkus = ref([]); // [{ skuId, skuName, productId, productName }]
+
+// SKU 添加模式：byProduct 按商品（原有）/ byFilter 按条件圈选
+const pickMode = ref('byProduct');
+const skuFilter = reactive({ keyword: '', level: '', cardType: '' });
+const searchingSkus = ref(false);
+const addingFilter = ref(false);
+const filterSkus = ref([]);
+const filterSelected = ref([]);
+const filterTotal = ref(0);
+const filterTruncated = ref(false);
+const filterTable = ref(null);
 
 // 待添加的 SKU = 累积勾选 ∪ 当前表格勾选（去重，去掉已在清单中的），按钮实时跟随
 const pendingSkus = computed(() => {
@@ -404,6 +466,14 @@ function openDialog(row) {
   pickerSkus.value = [];
   pickerSelected.value = [];
   pickedSkus.value = [];
+  pickMode.value = 'byProduct';
+  skuFilter.keyword = '';
+  skuFilter.level = '';
+  skuFilter.cardType = '';
+  filterSkus.value = [];
+  filterSelected.value = [];
+  filterTotal.value = 0;
+  filterTruncated.value = false;
   batchOriginal.value = null;
   batchSale.value = null;
   itemSelected.value = [];
@@ -439,7 +509,17 @@ async function loadProductSkus(productId) {
   commitCurrentSelection();
   if (!productId) { pickerSkus.value = []; return; }
   const p = await productApi.detail(productId);
-  pickerSkus.value = p.skus || [];
+  // 与「按条件圈选」结果行结构对齐（商品 / SKU / 景区 / 卡类型 / 渠道 统一展示）
+  const areaText = p.scenic_area_name
+    ? `${p.scenic_area_name}${p.scenic_level ? `（${SCENIC_LEVEL_LABELS[p.scenic_level] || p.scenic_level}）` : ''}`
+    : '通用卡';
+  pickerSkus.value = (p.skus || []).map(s => ({
+    ...s,
+    skuName: s.name,
+    productName: p.name,
+    cardType: s.card_type,
+    areaText,
+  }));
 }
 
 function clearPicked() {
@@ -458,20 +538,71 @@ async function addPickedSkus() {
       originalPrice: null, salePrice: null,
     });
   }
-  // 冲突提示（批量一次查询）：SKU 已绑定其他启用方案（不阻止保存）
+  await showBoundWarnings(toAdd);
+  clearPicked();
+}
+
+// 冲突提示（两种添加模式共用，批量一次查询）：SKU 已绑定其他启用方案（不阻止保存）
+async function showBoundWarnings(toAdd) {
   const boundMap = await pricingApi.skuBoundBatch(toAdd.map(p => p.skuId), form.id || null);
   const conflicts = Object.entries(boundMap || {});
-  if (conflicts.length) {
-    ElNotification.warning({
-      title: '优先级冲突提醒',
-      message: conflicts.map(([skuId, names]) => {
-        const it = toAdd.find(p => p.skuId === Number(skuId));
-        return `SKU「${it ? it.skuName : `#${skuId}`}」已绑定启用中的方案：${names.join('、')}`;
-      }).join('；') + '，将按命中规则（优先级 > 渠道精确 > 创建时间）取价',
-      duration: 6000,
+  if (!conflicts.length) return;
+  ElNotification.warning({
+    title: '优先级冲突提醒',
+    message: conflicts.map(([skuId, names]) => {
+      const it = toAdd.find(p => p.skuId === Number(skuId));
+      return `SKU「${it ? it.skuName : `#${skuId}`}」已绑定启用中的方案：${names.join('、')}`;
+    }).join('；') + '，将按命中规则（优先级 > 渠道精确 > 创建时间）取价',
+    duration: 6000,
+  });
+}
+
+// 按条件圈选：查询后默认全选，加入时跳过已在清单中的 SKU
+async function searchSkus() {
+  searchingSkus.value = true;
+  try {
+    const data = await productApi.searchSkus({
+      keyword: skuFilter.keyword.trim(),
+      level: skuFilter.level || '',
+      cardType: skuFilter.cardType || '',
     });
+    filterSkus.value = (data.list || []).map(r => ({
+      ...r,
+      areaText: r.scenicAreaName
+        ? `${r.scenicAreaName}${r.level ? `（${SCENIC_LEVEL_LABELS[r.level] || r.level}）` : ''}`
+        : '通用卡',
+    }));
+    filterTotal.value = data.total || 0;
+    filterTruncated.value = !!data.truncated;
+    filterSelected.value = [];
+    await nextTick();
+    filterSkus.value.forEach(r => filterTable.value && filterTable.value.toggleRowSelection(r, true));
+  } finally {
+    searchingSkus.value = false;
   }
-  clearPicked();
+}
+
+async function addFilterSkus() {
+  const rows = filterSelected.value;
+  if (!rows.length) return ElMessage.warning('请先勾选要定价的 SKU');
+  const toAdd = rows.filter(r => !form.items.some(it => it.skuId === r.skuId));
+  const skipped = rows.length - toAdd.length;
+  if (!toAdd.length) return ElMessage.warning('勾选的 SKU 均已在定价清单中');
+  addingFilter.value = true;
+  try {
+    for (const r of toAdd) {
+      form.items.push({
+        skuId: r.skuId, skuName: r.skuName, productName: r.productName,
+        // SKU 侧配置过价格则预填（划线原价/基础售价），未配置留空走批量设置
+        originalPrice: r.originalPrice || null,
+        salePrice: r.basePrice || null,
+      });
+    }
+    await showBoundWarnings(toAdd);
+    ElMessage.success(`已加入 ${toAdd.length} 个 SKU${skipped ? `，跳过已在清单中的 ${skipped} 个` : ''}`);
+  } finally {
+    addingFilter.value = false;
+  }
 }
 
 // 批量填价：只覆盖已填的一侧（原价/售价），另一侧保留原值；应用后仍可逐行单独修改
@@ -564,5 +695,6 @@ async function runResolve() {
 .sku-item { display: flex; gap: 10px; align-items: center; line-height: 22px; }
 .line-through { text-decoration: line-through; }
 .sku-picker { display: flex; align-items: center; }
+.filter-row { display: flex; align-items: center; gap: 8px; width: 100%; flex-wrap: wrap; margin-bottom: 4px; }
 .batch-bar { display: flex; align-items: center; gap: 6px; width: 100%; flex-wrap: wrap; margin-bottom: 4px; }
 </style>
