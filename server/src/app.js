@@ -21,6 +21,14 @@ const systemRoutes = require('./routes/system');
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+// 请求日志（开发排查用）：方法 路径 状态码 耗时
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    console.log(`[req] ${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - start}ms`);
+  });
+  next();
+});
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 const api = express.Router();

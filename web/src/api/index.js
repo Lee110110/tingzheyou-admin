@@ -49,6 +49,7 @@ export const productApi = {
   searchSkus: params => get('/product/sku/search', params),
   detail: id => get(`/product/${id}`),
   create: data => post('/product', data),
+  batchCreate: data => post('/product/batch', data),
   update: (id, data) => put(`/product/${id}`, data),
   remove: id => del(`/product/${id}`),
   setStatus: (id, status) => put(`/product/${id}/status`, { status }),

@@ -271,6 +271,118 @@ router.post('/', wrap(async (req, res) => {
   ok(res, created);
 }));
 
+// ---------- 批量创建：以现有商品为模板，为多个景区各生成一个专属商品 ----------
+// body: { templateId, scenicAreaIds[], nameTemplate(含{景区名}占位符), skuIds?(勾选要复制的 SKU，不传=全部),
+//        copy{subtitle,images,notice,agreement}, autoOn }
+// 规则：模板 SKU 的 SCENIC 权益范围平移到目标景区、LEVEL 范围原样保留、价格置 0（价格在定价方案里配）；
+//       幂等：目标景区已存在同名未删除商品则跳过；单个景区失败不影响其余（逐景区独立事务）
+function jsonArr(v) {
+  if (Array.isArray(v)) return v;
+  try { return JSON.parse(v) || []; } catch (e) { return []; }
+}
+
+router.post('/batch', wrap(async (req, res) => {
+  const body = req.body || {};
+  const templateId = toInt(body.templateId);
+  const nameTemplate = String(body.nameTemplate || '').trim();
+  if (!templateId) throw new HttpError('请选择模板商品');
+  if (!nameTemplate.includes('{景区名}')) throw new HttpError('名称模板必须包含 {景区名} 占位符');
+  const areaIds = [...new Set((Array.isArray(body.scenicAreaIds) ? body.scenicAreaIds : []).map(toInt).filter(Boolean))];
+  if (!areaIds.length) throw new HttpError('请选择目标景区');
+
+  const template = await queryOne('SELECT * FROM product WHERE id = ? AND is_deleted = 0', [templateId]);
+  if (!template) throw new HttpError('模板商品不存在或已删除', 404);
+  const templateSkus = await query(
+    'SELECT * FROM product_sku WHERE product_id = ? AND is_deleted = 0 ORDER BY id', [templateId]
+  );
+  if (!templateSkus.length) throw new HttpError('模板商品没有 SKU，无法作为模板');
+
+  // SKU 选择：skuIds 不传 = 复制全部；传了则只复制勾选的（空数组 = 未勾选，报错）
+  const skuIds = Array.isArray(body.skuIds)
+    ? [...new Set(body.skuIds.map(toInt).filter(Boolean))] : null;
+  const pickedSkus = skuIds === null
+    ? templateSkus
+    : templateSkus.filter(s => skuIds.includes(s.id));
+  if (!pickedSkus.length) throw new HttpError('请勾选要复制的 SKU');
+
+  const copy = body.copy || {};
+  const status = body.autoOn ? 'ON' : 'OFF';
+
+  // 目标景区校验（不存在的整体剔除到 failed）
+  const areas = await query('SELECT id, name FROM scenic_area WHERE id IN (?) AND is_deleted = 0', [areaIds]);
+  const areaById = new Map(areas.map(a => [a.id, a]));
+  const created = [];
+  const skipped = [];
+  const failed = [];
+  const validIds = [];
+  for (const aid of areaIds) {
+    if (!areaById.has(aid)) failed.push({ scenicAreaId: aid, scenicAreaName: `#${aid}`, reason: '景区不存在或已删除' });
+    else validIds.push(aid);
+  }
+
+  // 模板 SKU（DB 行）→ 表单结构，复用 pickSku 校验 / saveSkus 落库
+  const toSkuForm = (t, targetAreaId) => ({
+    cardType: t.card_type,
+    durationMonths: t.duration_months,
+    useCount: t.use_count,
+    validType: t.valid_type,
+    effectiveMode: t.effective_mode,
+    effectiveAt: t.effective_at,
+    autoInvalid: t.auto_invalid === 1,
+    regions: jsonArr(t.regions),
+    scopeType: t.scope_type,
+    scopeLevels: jsonArr(t.scope_levels),
+    scopeScenicIds: t.scope_type === 'SCENIC' ? [targetAreaId] : jsonArr(t.scope_scenic_ids),
+    platforms: jsonArr(t.platforms),
+    discount: t.discount,
+    basePrice: 0,
+    originalPrice: 0,
+    stock: t.stock,
+  });
+
+  for (const aid of validIds) {
+    const area = areaById.get(aid);
+    const name = nameTemplate.split('{景区名}').join(area.name);
+    // 幂等：该景区已存在同名未删除商品则跳过
+    const dup = await queryOne(
+      'SELECT id FROM product WHERE scenic_area_id = ? AND name = ? AND is_deleted = 0', [aid, name]
+    );
+    if (dup) {
+      skipped.push({ scenicAreaId: aid, scenicAreaName: area.name, name, reason: '该景区已存在同名商品' });
+      continue;
+    }
+    try {
+      const skus = pickedSkus.map(t => toSkuForm(t, aid));
+      // 平移后可能同配置冲突（如模板多个 SCENIC SKU 收敛到同一景区后重复），失败只影响该景区
+      validateSkus(skus);
+      const newId = await withTransaction(async conn => {
+        const [r] = await conn.query(
+          'INSERT INTO product (name, subtitle, scenic_area_id, detail_images, purchase_notice, agreement, status) VALUES (?,?,?,?,?,?,?)',
+          [name,
+            copy.subtitle !== false ? (template.subtitle || '') : '',
+            aid,
+            copy.images !== false ? JSON.stringify(jsonArr(template.detail_images)) : '[]',
+            copy.notice !== false ? (template.purchase_notice || '') : '',
+            copy.agreement !== false ? (template.agreement || '') : '',
+            status]
+        );
+        await saveSkus(conn, r.insertId, skus);
+        return r.insertId;
+      });
+      created.push({ id: newId, name, scenicAreaName: area.name });
+    } catch (e) {
+      failed.push({ scenicAreaId: aid, scenicAreaName: area.name, name, reason: e.message });
+    }
+  }
+
+  await opLog.record({
+    req, module: 'product', action: '批量创建商品',
+    target: `模板「${template.name}」→ 成功 ${created.length} / 跳过 ${skipped.length} / 失败 ${failed.length}`,
+    after: { nameTemplate, skuCount: pickedSkus.length, status, created, skipped, failed },
+  });
+  ok(res, { created, skipped, failed });
+}));
+
 router.put('/:id', wrap(async (req, res) => {
   const before = await queryOne('SELECT * FROM product WHERE id = ? AND is_deleted = 0', [req.params.id]);
   if (!before) throw new HttpError('商品不存在', 404);

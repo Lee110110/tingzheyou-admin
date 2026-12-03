@@ -182,7 +182,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { productApi, scenicApi } from '../../api';
 import {
   CARD_TYPE_OPTIONS, CARD_TYPE_LABELS, EFFECTIVE_MODE_OPTIONS, PRODUCT_STATUS_OPTIONS,
@@ -210,6 +210,9 @@ const form = reactive({
   agreement: '',
   skus: [], // 每条 SKU 独立承载履约配置
 });
+// 换绑检测：进入编辑时记录原所属景区（含名称），保存时若变更则提示同步 SCENIC 类 SKU 的权益范围
+const originalScenicAreaId = ref(null);
+const originalScenicAreaName = ref('');
 
 // 所属景区远程搜索（与 SKU 弹窗的选择景区列表分开维护，互不影响）
 const areaSelectOptions = ref([]);
@@ -239,6 +242,8 @@ onMounted(async () => {
     form.name = p.name;
     form.subtitle = p.subtitle || '';
     form.scenicAreaId = p.scenic_area_id || '';
+    originalScenicAreaId.value = p.scenic_area_id || null;
+    originalScenicAreaName.value = p.scenic_area_name || '';
     // 编辑时回显所属景区（远程搜索列表里可能没有这一项）
     if (p.scenic_area_id) {
       areaSelectOptions.value = [{ id: p.scenic_area_id, name: p.scenic_area_name || `#${p.scenic_area_id}` }];
@@ -396,6 +401,30 @@ function areaById(scenicId) {
 async function save() {
   if (!form.name) return ElMessage.warning('请输入卡名称');
   if (!form.skus.length) return ElMessage.warning('请至少配置一个 SKU');
+  // 换绑联动：所属景区 A→B 时，询问是否把「指定景区」类 SKU 的权益范围同步到新景区（关闭弹窗 = 中止保存）
+  if (isEdit
+    && originalScenicAreaId.value
+    && form.scenicAreaId
+    && Number(form.scenicAreaId) !== Number(originalScenicAreaId.value)) {
+    const affected = form.skus.filter(s => s.scopeType === 'SCENIC');
+    if (affected.length) {
+      const newArea = areaSelectOptions.value.find(a => a.id === Number(form.scenicAreaId));
+      const oldName = originalScenicAreaName.value || `#${originalScenicAreaId.value}`;
+      const newName = (newArea && newArea.name) || `#${form.scenicAreaId}`;
+      let sync = false;
+      try {
+        await ElMessageBox.confirm(
+          `所属景区由「${oldName}」改为「${newName}」，是否将 ${affected.length} 个「指定景区」权益范围的 SKU 同步改为新景区？`,
+          '换绑确认',
+          { confirmButtonText: '同步更新', cancelButtonText: '保留原范围', type: 'warning', distinguishCancelAndClose: true }
+        );
+        sync = true;
+      } catch (action) {
+        if (action === 'close') return;
+      }
+      if (sync) affected.forEach(s => { s.scopeScenicIds = [Number(form.scenicAreaId)]; });
+    }
+  }
   const body = {
     name: form.name,
     subtitle: form.subtitle,

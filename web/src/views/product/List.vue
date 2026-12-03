@@ -20,6 +20,7 @@
         <el-button @click="reset">重置</el-button>
         <div style="flex: 1" />
         <el-button type="primary" @click="router.push('/product/edit/new')">新增商品</el-button>
+        <el-button @click="batchVisible = true">批量创建</el-button>
       </div>
     </el-card>
 
@@ -92,6 +93,9 @@
         />
       </div>
     </el-card>
+
+    <!-- 批量创建商品（以现有商品为模板，为多个景区各生成一个专属商品） -->
+    <BatchCreate v-model="batchVisible" @done="load" />
   </div>
 </template>
 
@@ -101,6 +105,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { productApi, scenicApi } from '../../api';
 import RegionCascader from '../../components/RegionCascader.vue';
+import BatchCreate from './BatchCreate.vue';
 import {
   CARD_TYPE_OPTIONS, CARD_TYPE_LABELS, PRODUCT_STATUS_OPTIONS, PRODUCT_STATUS_LABELS,
   PRODUCT_STATUS_TAG, PAGE_SIZE,
@@ -112,6 +117,7 @@ const list = ref([]);
 const total = ref(0);
 const page = ref(1);
 const query = reactive({ keyword: '', scenicAreaId: '', region: [], cardType: '', status: '' });
+const batchVisible = ref(false);
 
 // 景区远程搜索（300+ 景区，不做全量下拉）
 const areaOptions = ref([]);
