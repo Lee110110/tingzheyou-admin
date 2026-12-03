@@ -30,6 +30,7 @@ export const scenicApi = {
   updateArea: (id, data) => put(`/scenic/${id}`, data),
   deleteArea: id => del(`/scenic/${id}`),
   setAreaStatus: (id, status) => put(`/scenic/${id}/status`, { status }),
+  setAreaFreeListen: (id, freeListen) => put(`/scenic/${id}/free-listen`, { freeListen }),
   spots: areaId => get(`/scenic/${areaId}/spots`),
   createSpot: (areaId, data) => post(`/scenic/${areaId}/spots`, data),
   updateSpot: (spotId, data) => put(`/scenic/spots/${spotId}`, data),

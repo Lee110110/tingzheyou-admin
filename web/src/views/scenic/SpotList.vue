@@ -7,6 +7,10 @@
         <div style="flex: 1" />
         <el-button type="primary" @click="openDialog()">新增景点</el-button>
       </div>
+      <el-alert
+        v-if="freeListen" type="warning" :closable="false" show-icon style="margin-top: 10px"
+        title="限时免费听已开启：本景区全部景点免费听（C 端忽略下表景点级试听开关）；关闭景区开关后恢复各景点自身配置"
+      />
     </el-card>
 
     <el-card class="table-card" shadow="never">
@@ -101,6 +105,7 @@ const route = useRoute();
 const router = useRouter();
 const areaId = route.params.id;
 const areaName = ref('');
+const freeListen = ref(0); // 景区限时免费听开关（开启时 C 端全景区免费，覆盖景点级试听）
 const loading = ref(false);
 const list = ref([]);
 
@@ -111,6 +116,7 @@ const form = reactive({ id: null, name: '', description: '', narration: '', imag
 onMounted(async () => {
   const area = await scenicApi.area(areaId);
   areaName.value = area.name;
+  freeListen.value = area.free_listen === 1 ? 1 : 0;
   load();
 });
 

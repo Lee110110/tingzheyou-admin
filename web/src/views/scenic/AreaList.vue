@@ -52,6 +52,13 @@
             <el-switch :model-value="row.status === 1" @change="v => toggleStatus(row, v)" />
           </template>
         </el-table-column>
+        <el-table-column label="限时免费听" width="100" align="center">
+          <template #default="{ row }">
+            <el-switch
+              :model-value="row.free_listen === 1" active-text="" @change="v => toggleFreeListen(row, v)"
+            />
+          </template>
+        </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="160" />
         <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
@@ -244,6 +251,13 @@ async function save() {
 async function toggleStatus(row, val) {
   await scenicApi.setAreaStatus(row.id, val ? 1 : 0);
   ElMessage.success(val ? '已上架' : '已下架');
+  load();
+}
+
+// 限时免费听：覆盖式开关，不改写景点自身试听配置，关闭后无损还原
+async function toggleFreeListen(row, val) {
+  await scenicApi.setAreaFreeListen(row.id, val ? 1 : 0);
+  ElMessage.success(val ? '已开启限时免费听：本景区全部景点免费听' : '已关闭限时免费听：恢复景点级试听配置');
   load();
 }
 

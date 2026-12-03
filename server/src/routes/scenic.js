@@ -109,6 +109,21 @@ router.put('/:id/status', wrap(async (req, res) => {
   ok(res, { status });
 }));
 
+// 限时免费听：景区级覆盖开关。1=本景区全部景点免费听（C 端判定 free_listen=1 或 景点 is_audition=1）；
+// 不改写景点自身 is_audition 配置，关闭后无损还原。仅此接口写 free_listen（编辑景区接口不触碰）
+router.put('/:id/free-listen', wrap(async (req, res) => {
+  const before = await queryOne('SELECT * FROM scenic_area WHERE id = ? AND is_deleted = 0', [req.params.id]);
+  if (!before) throw new HttpError('景区不存在', 404);
+  const freeListen = Number(req.body && req.body.freeListen) === 1 ? 1 : 0;
+  await query('UPDATE scenic_area SET free_listen = ? WHERE id = ?', [freeListen, req.params.id]);
+  await opLog.record({
+    req, module: 'scenic',
+    action: freeListen === 1 ? '开启限时免费听' : '关闭限时免费听',
+    target: before.name, before: { freeListen: before.free_listen }, after: { freeListen },
+  });
+  ok(res, { freeListen });
+}));
+
 // ---------- 景点 ----------
 
 function pickSpot(body) {

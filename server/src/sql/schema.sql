@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS scenic_area (
   address VARCHAR(200) NOT NULL DEFAULT '' COMMENT '景区地点',
   fence JSON NULL COMMENT '围栏：{type:"FREE",points:[{lng,lat}×4]} 或 {type:"RADIUS",center:{lng,lat},radius:米}，NULL=未设置',
   status TINYINT NOT NULL DEFAULT 1 COMMENT '1上架 0下架',
+  free_listen TINYINT NOT NULL DEFAULT 0 COMMENT '限时免费听：1=本景区全部景点免费听（C 端判定覆盖景点级试听开关），0=按景点自身配置',
   is_deleted TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
