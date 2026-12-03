@@ -165,11 +165,17 @@
             </div>
             <el-table
               v-if="pickerSkus.length" ref="pickerTable" :data="pickerSkus" size="small" style="margin-top: 8px"
+              :row-class-name="({ row }) => (isSkuInList(row) ? 'sku-in-list' : '')"
               @selection-change="sel => (pickerSelected = sel)"
             >
-              <el-table-column type="selection" width="40" />
+              <el-table-column type="selection" width="40" :selectable="row => !isSkuInList(row)" />
               <el-table-column prop="productName" label="商品" min-width="140" />
-              <el-table-column prop="skuName" label="SKU" min-width="80" />
+              <el-table-column label="SKU" min-width="110">
+                <template #default="{ row }">
+                  {{ row.skuName }}
+                  <el-tag v-if="isSkuInList(row)" size="small" type="info" style="margin-left: 4px">已在清单</el-tag>
+                </template>
+              </el-table-column>
               <el-table-column prop="areaText" label="景区" min-width="110" />
               <el-table-column label="卡类型" width="70">
                 <template #default="{ row }">{{ CARD_TYPE_LABELS[row.cardType] || row.cardType }}</template>
@@ -197,11 +203,17 @@
             </div>
             <el-table
               v-if="filterSkus.length" ref="filterTable" :data="filterSkus" size="small" max-height="300" style="margin-top: 8px"
+              :row-class-name="({ row }) => (isSkuInList(row) ? 'sku-in-list' : '')"
               @selection-change="sel => (filterSelected = sel)"
             >
-              <el-table-column type="selection" width="40" />
+              <el-table-column type="selection" width="40" :selectable="row => !isSkuInList(row)" />
               <el-table-column prop="productName" label="商品" min-width="140" />
-              <el-table-column prop="skuName" label="SKU" min-width="80" />
+              <el-table-column label="SKU" min-width="110">
+                <template #default="{ row }">
+                  {{ row.skuName }}
+                  <el-tag v-if="isSkuInList(row)" size="small" type="info" style="margin-left: 4px">已在清单</el-tag>
+                </template>
+              </el-table-column>
               <el-table-column prop="areaText" label="景区" min-width="110" />
               <el-table-column label="卡类型" width="70">
                 <template #default="{ row }">{{ CARD_TYPE_LABELS[row.cardType] || row.cardType }}</template>
@@ -215,7 +227,7 @@
                 加入清单（{{ filterSelected.length }}）
               </el-button>
               <div v-if="filterSkus.length" class="dim">
-                匹配 {{ filterTotal }} 个，已选 {{ filterSelected.length }} 个<template v-if="filterTruncated">（结果超过 500 已截断，请细化筛选条件）</template>；已配置过价格的 SKU 会预填，其余可用下方批量设置
+                匹配 {{ filterTotal }} 个<template v-if="filterInListCount">（已在清单 {{ filterInListCount }} 个）</template>，已选 {{ filterSelected.length }} 个<template v-if="filterTruncated">（结果超过 500 已截断，请细化筛选条件）</template>；已配置过价格的 SKU 会预填，其余可用下方批量设置
               </div>
               <div v-else class="dim">输入条件查询匹配的 SKU，勾选后一次加入定价清单；不带条件查询则匹配全部</div>
             </div>
@@ -372,6 +384,8 @@ const filterSelected = ref([]);
 const filterTotal = ref(0);
 const filterTruncated = ref(false);
 const filterTable = ref(null);
+// 当前筛选结果中已加入定价清单的数量（>0 时在汇总行提示）
+const filterInListCount = computed(() => filterSkus.value.filter(r => isSkuInList(r)).length);
 
 // 待添加的 SKU = 累积勾选 ∪ 当前表格勾选（去重，去掉已在清单中的），按钮实时跟随
 const pendingSkus = computed(() => {
@@ -515,11 +529,17 @@ async function loadProductSkus(productId) {
     : '通用卡';
   pickerSkus.value = (p.skus || []).map(s => ({
     ...s,
+    skuId: s.id,
     skuName: s.name,
     productName: p.name,
     cardType: s.card_type,
     areaText,
   }));
+}
+
+// 是否已在定价清单中（两种添加模式的表格共用：禁用勾选 + 灰显 + 「已在清单」标记）
+function isSkuInList(row) {
+  return form.items.some(it => it.skuId === row.skuId);
 }
 
 function clearPicked() {
@@ -576,7 +596,10 @@ async function searchSkus() {
     filterTruncated.value = !!data.truncated;
     filterSelected.value = [];
     await nextTick();
-    filterSkus.value.forEach(r => filterTable.value && filterTable.value.toggleRowSelection(r, true));
+    // 默认全选未加入清单的行（已在清单的行勾选框已禁用，保持不选）
+    filterSkus.value.forEach(r => {
+      if (!isSkuInList(r) && filterTable.value) filterTable.value.toggleRowSelection(r, true);
+    });
   } finally {
     searchingSkus.value = false;
   }
@@ -600,6 +623,11 @@ async function addFilterSkus() {
     }
     await showBoundWarnings(toAdd);
     ElMessage.success(`已加入 ${toAdd.length} 个 SKU${skipped ? `，跳过已在清单中的 ${skipped} 个` : ''}`);
+    // 加入后清掉这些行的勾选（其勾选框已禁用），避免出现「禁用但选中」的歧义
+    await nextTick();
+    filterSkus.value.forEach(r => {
+      if (isSkuInList(r) && filterTable.value) filterTable.value.toggleRowSelection(r, false);
+    });
   } finally {
     addingFilter.value = false;
   }
@@ -696,5 +724,7 @@ async function runResolve() {
 .line-through { text-decoration: line-through; }
 .sku-picker { display: flex; align-items: center; }
 .filter-row { display: flex; align-items: center; gap: 8px; width: 100%; flex-wrap: wrap; margin-bottom: 4px; }
+/* 已加入定价清单的 SKU 行：灰显（行元素由 el-table 内部渲染，需 :deep 穿透） */
+:deep(.sku-in-list) { color: #c0c4cc; }
 .batch-bar { display: flex; align-items: center; gap: 6px; width: 100%; flex-wrap: wrap; margin-bottom: 4px; }
 </style>
