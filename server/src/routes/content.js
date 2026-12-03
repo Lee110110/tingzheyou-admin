@@ -21,13 +21,23 @@ function pickSlot(body) {
   };
 }
 
-// 列表：按 type / 关键词筛选
+// 列表：按 type / 关键词 / 适用城市（模拟查看） / 范围筛选
 router.get('/list', wrap(async (req, res) => {
   const { page, pageSize, offset } = parsePage(req.query);
   const where = ['is_deleted = 0'];
   const params = [];
   if (req.query.type) { where.push('type = ?'); params.push(req.query.type); }
   if (req.query.keyword) { where.push('title LIKE ?'); params.push(like(req.query.keyword)); }
+  // 模拟查看城市（混合式口径与 C 端一致）：显示 城市专属 + 全国通用
+  if (req.query.cityCode) {
+    where.push('(region_codes IS NULL OR JSON_LENGTH(region_codes) = 0 OR JSON_CONTAINS(region_codes, ?))');
+    params.push(JSON.stringify(String(req.query.cityCode)));
+  }
+  if (req.query.scope === 'NATIONAL') {
+    where.push('(region_codes IS NULL OR JSON_LENGTH(region_codes) = 0)');
+  } else if (req.query.scope === 'TARGETED') {
+    where.push('(region_codes IS NOT NULL AND JSON_LENGTH(region_codes) > 0)');
+  }
   const whereSql = where.join(' AND ');
   const total = (await queryOne(`SELECT COUNT(*) AS c FROM content_slot WHERE ${whereSql}`, params)).c;
   const list = await query(
@@ -37,15 +47,27 @@ router.get('/list', wrap(async (req, res) => {
   ok(res, { list, total, page, pageSize });
 }));
 
+// 适用城市：行政区划 code 数组（勾省=省 code+全部下级市 code，C 端按用户城市 code 命中）；空=全国通用
+async function pickRegionCodes(raw) {
+  const codes = [...new Set((Array.isArray(raw) ? raw : []).map(String).filter(Boolean))];
+  if (!codes.length) return [];
+  const rows = await query('SELECT code FROM region WHERE code IN (?)', [codes]);
+  const valid = new Set(rows.map(r => r.code));
+  const invalid = codes.filter(c => !valid.has(c));
+  if (invalid.length) throw new HttpError(`行政区划代码不合法：${invalid.join('、')}`);
+  return codes;
+}
+
 router.post('/', wrap(async (req, res) => {
   const data = pickSlot(req.body);
   if (!data.type) throw new HttpError('请选择内容位类型');
   if (!data.title) throw new HttpError('请输入标题');
   if (!data.image) throw new HttpError('请上传图片');
   if (!data.link_url) throw new HttpError('请输入对应链接');
+  const regionCodes = await pickRegionCodes(req.body.regionCodes);
   const result = await query(
-    'INSERT INTO content_slot (type, title, image, link_type, link_url, weight) VALUES (?,?,?,?,?,?)',
-    [data.type, data.title, data.image, data.link_type, data.link_url, data.weight]
+    'INSERT INTO content_slot (type, title, image, link_type, link_url, weight, region_codes) VALUES (?,?,?,?,?,?,?)',
+    [data.type, data.title, data.image, data.link_type, data.link_url, data.weight, JSON.stringify(regionCodes)]
   );
   const created = await queryOne('SELECT * FROM content_slot WHERE id = ?', [result.insertId]);
   await opLog.record({ req, module: 'content', action: `新增${data.type === 'AD' ? '广告' : '轮播图'}`, target: created.title, after: created });
@@ -59,9 +81,14 @@ router.put('/:id', wrap(async (req, res) => {
   if (!data.title) throw new HttpError('请输入标题');
   if (!data.image) throw new HttpError('请上传图片');
   if (!data.link_url) throw new HttpError('请输入对应链接');
+  // 适用城市：字段缺失保持原值；传数组则校验后覆盖
+  let regionCodesVal = before.region_codes ? JSON.stringify(before.region_codes) : JSON.stringify([]);
+  if (req.body.regionCodes !== undefined && req.body.regionCodes !== null) {
+    regionCodesVal = JSON.stringify(await pickRegionCodes(req.body.regionCodes));
+  }
   await query(
-    'UPDATE content_slot SET type=?, title=?, image=?, link_type=?, link_url=?, weight=? WHERE id=?',
-    [data.type || before.type, data.title, data.image, data.link_type, data.link_url, data.weight, req.params.id]
+    'UPDATE content_slot SET type=?, title=?, image=?, link_type=?, link_url=?, weight=?, region_codes=? WHERE id=?',
+    [data.type || before.type, data.title, data.image, data.link_type, data.link_url, data.weight, regionCodesVal, req.params.id]
   );
   const after = await queryOne('SELECT * FROM content_slot WHERE id = ?', [req.params.id]);
   await opLog.record({ req, module: 'content', action: `编辑${after.type === 'AD' ? '广告' : '轮播图'}`, target: after.title, before, after });

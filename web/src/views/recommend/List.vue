@@ -3,6 +3,10 @@
     <el-card class="page-card" shadow="never">
       <div class="filter-bar">
         <el-input v-model="query.keyword" placeholder="标题" clearable @keyup.enter="search" />
+        <RegionCascader v-model="query.city" placeholder="模拟查看城市" @update:model-value="search" />
+        <el-select v-model="query.scope" placeholder="范围" clearable style="width: 130px" @change="search">
+          <el-option v-for="o in REGION_SCOPE_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+        </el-select>
         <el-button type="primary" @click="search">查询</el-button>
         <el-button @click="reset">重置</el-button>
         <div style="flex: 1" />
@@ -27,6 +31,12 @@
         </el-table-column>
         <el-table-column label="摘要" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.summary || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="适用城市" min-width="140">
+          <template #default="{ row }">
+            <el-tag v-if="!regionText(row.region_codes)" type="info" size="small">全国通用</el-tag>
+            <span v-else :title="regionNamesAll(row.region_codes)">{{ regionText(row.region_codes) }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="可用状态" width="100">
           <template #default="{ row }">
@@ -90,6 +100,10 @@
           <el-input-number v-model="form.weight" :min="0" :max="9999" />
           <span class="dim" style="margin-left: 8px">数值越大越靠前</span>
         </el-form-item>
+        <el-form-item label="适用城市">
+          <RegionCascader v-model="form.regionCodes" multiple />
+          <div class="dim" style="width: 100%">不选 = 全国通用（所有城市可见）；勾选省份 = 全省地级市全选；C 端按用户所在市展示命中内容</div>
+        </el-form-item>
         <el-alert v-if="!form.id" type="info" :closable="false" title="创建后手动修改的标题/摘要/封面不会被景点信息覆盖" />
       </el-form>
       <template #footer>
@@ -104,27 +118,51 @@
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { recommendApi, scenicApi } from '../../api';
-import { PAGE_SIZE } from '../../constants';
+import { PAGE_SIZE, REGION_SCOPE_OPTIONS } from '../../constants';
 import ImageUpload from '../../components/ImageUpload.vue';
+import RegionCascader from '../../components/RegionCascader.vue';
+import { getRegionNames } from '../../utils/region';
 
 const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
 const page = ref(1);
-const query = reactive({ keyword: '' });
+const query = reactive({ keyword: '', city: [], scope: '' });
+const regionNamesMap = ref({});
 
 const dialogVisible = ref(false);
 const saving = ref(false);
 const spotSearching = ref(false);
 const spotOptions = ref([]);
-const form = reactive({ id: null, spotId: null, title: '', summary: '', cover: '', weight: 0 });
+const form = reactive({ id: null, spotId: null, title: '', summary: '', cover: '', weight: 0, regionCodes: [] });
 
-onMounted(load);
+onMounted(async () => {
+  regionNamesMap.value = await getRegionNames();
+  load();
+});
+
+// 适用城市展示：空 = 全国通用；否则城市名列表（超 3 个省略为 +N）
+function codesOf(codes) {
+  return Array.isArray(codes) ? codes : [];
+}
+function regionNamesAll(codes) {
+  return codesOf(codes).map(c => regionNamesMap.value[c] || c).join('、');
+}
+function regionText(codes) {
+  const arr = codesOf(codes);
+  if (!arr.length) return '';
+  const names = arr.map(c => regionNamesMap.value[c] || c);
+  return names.length > 3 ? `${names.slice(0, 3).join('、')} +${names.length}` : names.join('、');
+}
 
 async function load() {
   loading.value = true;
   try {
-    const data = await recommendApi.list({ page: page.value, pageSize: PAGE_SIZE, keyword: query.keyword || '' });
+    const data = await recommendApi.list({
+      page: page.value, pageSize: PAGE_SIZE, keyword: query.keyword || '',
+      cityCode: (Array.isArray(query.city) && query.city[1]) || '',
+      scope: query.scope || '',
+    });
     list.value = data.list.map(r => ({ ...r, _origWeight: r.weight }));
     total.value = data.total;
   } finally {
@@ -139,6 +177,8 @@ function search() {
 
 function reset() {
   query.keyword = '';
+  query.city = [];
+  query.scope = '';
   search();
 }
 
@@ -159,6 +199,7 @@ function openDialog(row) {
   form.summary = '';
   form.cover = '';
   form.weight = 0;
+  form.regionCodes = [];
   spotOptions.value = [];
   if (row) {
     form.id = row.id;
@@ -166,6 +207,7 @@ function openDialog(row) {
     form.summary = row.summary || '';
     form.cover = row.cover || '';
     form.weight = row.weight;
+    form.regionCodes = Array.isArray(row.region_codes) ? [...row.region_codes] : [];
   }
   dialogVisible.value = true;
 }
@@ -176,10 +218,16 @@ async function save() {
   saving.value = true;
   try {
     if (form.id) {
-      await recommendApi.update(form.id, { title: form.title, summary: form.summary, cover: form.cover, weight: form.weight });
+      await recommendApi.update(form.id, {
+        title: form.title, summary: form.summary, cover: form.cover, weight: form.weight,
+        regionCodes: [...form.regionCodes],
+      });
       ElMessage.success('已保存');
     } else {
-      await recommendApi.create({ spotId: form.spotId, title: form.title, summary: form.summary, cover: form.cover, weight: form.weight });
+      await recommendApi.create({
+        spotId: form.spotId, title: form.title, summary: form.summary, cover: form.cover, weight: form.weight,
+        regionCodes: [...form.regionCodes],
+      });
       ElMessage.success('已新增');
     }
     dialogVisible.value = false;
@@ -190,7 +238,11 @@ async function save() {
 }
 
 async function saveWeight(row) {
-  await recommendApi.update(row.id, { title: row.title, summary: row.summary || '', cover: row.cover || '', weight: row.weight });
+  // 权重快捷保存：带上原适用城市，防止覆盖（后端字段缺失也会保持原值）
+  await recommendApi.update(row.id, {
+    title: row.title, summary: row.summary || '', cover: row.cover || '', weight: row.weight,
+    regionCodes: Array.isArray(row.region_codes) ? [...row.region_codes] : [],
+  });
   row._origWeight = row.weight;
   ElMessage.success('权重已更新，列表按权重重新排序');
   load();

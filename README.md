@@ -79,4 +79,4 @@ npm run dev     # 打开 http://localhost:5173（/api、/uploads 已代理到 30
 - **待支付超时**：默认 30 分钟自动关闭（由 `sys_config` 表 `pay_expire_minutes` 配置），后端每 60 秒执行一次定时任务；demo 数据中包含一条 2 小时前的待支付订单，服务启动 1 分钟内会被自动关闭。
 - **兑换码**：8 位，字符集为 `2-9 + A-Z 去掉 I/O`，全局唯一。
 - **重新初始化**：`npm run init`（幂等，不会清角色配置）；`npm run demo` 会清空业务表（订单/商品/景区等）后重建演示数据。
-- **存量库升级**：已初始化过的数据库直接跑增量迁移脚本（幂等，可重复执行）：`node src/sql/migrate-v2.js`、`node src/sql/migrate-v3.js`（景点上下线状态）、`node src/sql/migrate-v4.js`（商品关联景区）、`node src/sql/migrate-v5.js`（SKU 卡介绍）、`node src/sql/migrate-v6.js`（景区限时免费听）。
+- **存量库升级**：已初始化过的数据库直接跑增量迁移脚本（幂等，可重复执行）：`node src/sql/migrate-v2.js`、`node src/sql/migrate-v3.js`（景点上下线状态）、`node src/sql/migrate-v4.js`（商品关联景区）、`node src/sql/migrate-v5.js`（SKU 卡介绍）、`node src/sql/migrate-v6.js`（景区限时免费听）、`node src/sql/migrate-v7.js`（推荐/内容位适用城市）。

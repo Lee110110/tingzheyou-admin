@@ -163,4 +163,10 @@ export const LINK_TYPE_OPTIONS = [
 ];
 export const LINK_TYPE_LABELS = { H5: 'H5 链接', MINI_PROGRAM: '小程序链接' };
 
+// 内容位 / 推荐位的地域范围筛选（列表用）
+export const REGION_SCOPE_OPTIONS = [
+  { value: 'NATIONAL', label: '仅全国通用' },
+  { value: 'TARGETED', label: '仅城市定向' },
+];
+
 export const PAGE_SIZE = 20;

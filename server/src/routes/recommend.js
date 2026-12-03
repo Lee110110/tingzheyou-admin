@@ -18,6 +18,16 @@ router.get('/list', wrap(async (req, res) => {
   const where = ['r.is_deleted = 0'];
   const params = [];
   if (req.query.keyword) { where.push('r.title LIKE ?'); params.push(like(req.query.keyword)); }
+  // 模拟查看城市（混合式口径与 C 端一致）：显示 城市专属 + 全国通用
+  if (req.query.cityCode) {
+    where.push('(r.region_codes IS NULL OR JSON_LENGTH(r.region_codes) = 0 OR JSON_CONTAINS(r.region_codes, ?))');
+    params.push(JSON.stringify(String(req.query.cityCode)));
+  }
+  if (req.query.scope === 'NATIONAL') {
+    where.push('(r.region_codes IS NULL OR JSON_LENGTH(r.region_codes) = 0)');
+  } else if (req.query.scope === 'TARGETED') {
+    where.push('(r.region_codes IS NOT NULL AND JSON_LENGTH(r.region_codes) > 0)');
+  }
   const whereSql = where.join(' AND ');
   const total = (await queryOne(`SELECT COUNT(*) AS c FROM recommendation r WHERE ${whereSql}`, params)).c;
   const list = await query(
@@ -26,6 +36,17 @@ router.get('/list', wrap(async (req, res) => {
   );
   ok(res, { list, total, page, pageSize });
 }));
+
+// 适用城市：行政区划 code 数组（勾省=省 code+全部下级市 code，C 端按用户城市 code 命中）；空=全国通用
+async function pickRegionCodes(raw) {
+  const codes = [...new Set((Array.isArray(raw) ? raw : []).map(String).filter(Boolean))];
+  if (!codes.length) return [];
+  const rows = await query('SELECT code FROM region WHERE code IN (?)', [codes]);
+  const valid = new Set(rows.map(r => r.code));
+  const invalid = codes.filter(c => !valid.has(c));
+  if (invalid.length) throw new HttpError(`行政区划代码不合法：${invalid.join('、')}`);
+  return codes;
+}
 
 router.post('/', wrap(async (req, res) => {
   const body = req.body || {};
@@ -42,9 +63,10 @@ router.post('/', wrap(async (req, res) => {
   const summary = String(body.summary || '').trim() || (spot.description || '');
   const cover = String(body.cover || '').trim() || spot.image || '';
   const weight = toInt(body.weight, 0);
+  const regionCodes = await pickRegionCodes(body.regionCodes);
   const result = await query(
-    'INSERT INTO recommendation (spot_id, title, summary, cover, weight) VALUES (?,?,?,?,?)',
-    [spotId, title, summary, cover, weight]
+    'INSERT INTO recommendation (spot_id, title, summary, cover, weight, region_codes) VALUES (?,?,?,?,?,?)',
+    [spotId, title, summary, cover, weight, JSON.stringify(regionCodes)]
   );
   const created = await queryOne('SELECT * FROM recommendation WHERE id = ?', [result.insertId]);
   await opLog.record({ req, module: 'recommend', action: '新增推荐位', target: title, after: created });
@@ -60,9 +82,14 @@ router.put('/:id', wrap(async (req, res) => {
   const cover = String(body.cover || '').trim();
   const weight = toInt(body.weight, before.weight);
   if (!title) throw new HttpError('请输入标题');
+  // 适用城市：字段缺失（如权重快捷保存）保持原值；传数组则校验后覆盖
+  let regionCodesVal = before.region_codes ? JSON.stringify(before.region_codes) : JSON.stringify([]);
+  if (body.regionCodes !== undefined && body.regionCodes !== null) {
+    regionCodesVal = JSON.stringify(await pickRegionCodes(body.regionCodes));
+  }
   await query(
-    'UPDATE recommendation SET title = ?, summary = ?, cover = ?, weight = ? WHERE id = ?',
-    [title, summary, cover, weight, req.params.id]
+    'UPDATE recommendation SET title = ?, summary = ?, cover = ?, weight = ?, region_codes = ? WHERE id = ?',
+    [title, summary, cover, weight, regionCodesVal, req.params.id]
   );
   const after = await queryOne('SELECT * FROM recommendation WHERE id = ?', [req.params.id]);
   await opLog.record({ req, module: 'recommend', action: '编辑推荐位', target: title, before, after });
