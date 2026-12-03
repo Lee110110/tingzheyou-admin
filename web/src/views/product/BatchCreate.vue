@@ -125,10 +125,14 @@
 
       <el-form-item label="复制内容">
         <div class="row">
-          <el-checkbox v-model="copy.subtitle" :disabled="!templateHas.subtitle">副标题</el-checkbox>
-          <el-checkbox v-model="copy.images" :disabled="!templateHas.images">详情图</el-checkbox>
-          <el-checkbox v-model="copy.notice" :disabled="!templateHas.notice">购买须知</el-checkbox>
-          <el-checkbox v-model="copy.agreement" :disabled="!templateHas.agreement">协议</el-checkbox>
+          <el-checkbox v-model="copy.subtitle" :disabled="!templateHas.subtitle" :title="templateHas.subtitle ? '' : '模板商品没有副标题'">副标题</el-checkbox>
+          <el-checkbox v-model="copy.images" :disabled="!templateHas.images" :title="templateHas.images ? '' : '模板商品没有详情图'">详情图</el-checkbox>
+          <el-checkbox v-model="copy.notice" :disabled="!templateHas.notice" :title="templateHas.notice ? '' : '模板商品没有购买须知'">购买须知</el-checkbox>
+          <el-checkbox v-model="copy.agreement" :disabled="!templateHas.agreement" :title="templateHas.agreement ? '' : '模板商品没有协议文本'">协议</el-checkbox>
+          <el-checkbox v-model="copy.description" :disabled="!templateHas.description" :title="templateHas.description ? '' : '模板 SKU 均无卡介绍'">卡介绍</el-checkbox>
+        </div>
+        <div class="dim" style="width: 100%">
+          前四项为商品维度信息，卡介绍为勾选的模板 SKU 维度信息；灰色 = 模板无此内容、无从复制（勾选状态随模板自动同步，模板有的项默认勾选）
         </div>
       </el-form-item>
 
@@ -176,7 +180,7 @@ const areaTable = ref(null);
 const productCountByArea = ref({});
 
 const nameTemplate = ref('{景区名}');
-const copy = reactive({ subtitle: true, images: true, notice: true, agreement: true });
+const copy = reactive({ subtitle: true, images: true, notice: true, agreement: true, description: true });
 const autoOn = ref(false);
 const submitting = ref(false);
 const result = ref(null);
@@ -192,6 +196,8 @@ const templateHas = computed(() => ({
   images: !!(templateDetail.value && parseJson(templateDetail.value.detail_images).length),
   notice: !!(templateDetail.value && templateDetail.value.purchase_notice),
   agreement: !!(templateDetail.value && templateDetail.value.agreement),
+  // 卡介绍：勾选的模板 SKU 中任意一个有介绍即可复制
+  description: !!(templateDetail.value && (templateDetail.value.skus || []).some(s => s.description)),
 }));
 const previewNames = computed(() =>
   selectedAreas.value.map(a => nameTemplate.value.split('{景区名}').join(a.name))
@@ -238,7 +244,7 @@ async function init() {
   selectedSkus.value = [];
   selectedAreas.value = [];
   nameTemplate.value = '{景区名}';
-  Object.assign(copy, { subtitle: true, images: true, notice: true, agreement: true });
+  Object.assign(copy, { subtitle: true, images: true, notice: true, agreement: true, description: true });
   autoOn.value = false;
   productSearchLoading.value = true;
   try {
@@ -273,6 +279,12 @@ async function loadTemplate(pid) {
   if (!pid) { templateDetail.value = null; return; }
   const p = await productApi.detail(pid);
   templateDetail.value = p;
+  // 勾选项随模板实际内容同步：模板没有的自动取消勾选（配合置灰，避免「勾着但灰色」的歧义）
+  copy.subtitle = !!p.subtitle;
+  copy.images = parseJson(p.detail_images).length > 0;
+  copy.notice = !!p.purchase_notice;
+  copy.agreement = !!p.agreement;
+  copy.description = (p.skus || []).some(s => s.description);
   // 默认全选模板 SKU（可按需取消勾选）
   await nextTick();
   (p.skus || []).forEach(s => skuTable.value && skuTable.value.toggleRowSelection(s, true));

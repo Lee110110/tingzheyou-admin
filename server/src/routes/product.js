@@ -66,6 +66,7 @@ function pickSku(s = {}) {
     card_type: cardType,
     specValue,
     name: skuName(cardType, specValue),
+    description: String(s.description || ''), // 卡介绍（SKU 维度介绍文案，选填）
     valid_type: ['D30', 'D365', 'PERMANENT'].includes(s.validType) ? s.validType : 'D365',
     effective_mode: effectiveMode,
     effective_at: effectiveMode === 'SPECIFIED' ? String(s.effectiveAt).slice(0, 19).replace('T', ' ') : null,
@@ -121,7 +122,7 @@ async function saveSkus(conn, productId, skus) {
   }
   for (const s of skus) {
     const sku = pickSku(s);
-    const params = [sku.card_type, sku.name,
+    const params = [sku.card_type, sku.name, sku.description,
       sku.card_type === 'DURATION' ? sku.specValue : null,
       sku.card_type === 'COUNT' ? sku.specValue : null,
       sku.valid_type, sku.effective_mode, sku.effective_at, sku.auto_invalid,
@@ -129,7 +130,7 @@ async function saveSkus(conn, productId, skus) {
       JSON.stringify(sku.platforms), sku.discount, sku.base_price, sku.original_price, sku.stock];
     if (sku.id) {
       await conn.query(
-        `UPDATE product_sku SET card_type=?, name=?, duration_months=?, use_count=?, valid_type=?,
+        `UPDATE product_sku SET card_type=?, name=?, description=?, duration_months=?, use_count=?, valid_type=?,
            effective_mode=?, effective_at=?, auto_invalid=?, regions=?, scope_type=?, scope_levels=?,
            scope_scenic_ids=?, platforms=?, discount=?, base_price=?, original_price=?, stock=?
          WHERE id=? AND product_id=?`,
@@ -137,10 +138,10 @@ async function saveSkus(conn, productId, skus) {
       );
     } else {
       await conn.query(
-        `INSERT INTO product_sku (product_id, card_type, name, duration_months, use_count, valid_type,
+        `INSERT INTO product_sku (product_id, card_type, name, description, duration_months, use_count, valid_type,
            effective_mode, effective_at, auto_invalid, regions, scope_type, scope_levels, scope_scenic_ids,
            platforms, discount, base_price, original_price, stock)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [productId, ...params]
       );
     }
@@ -338,6 +339,8 @@ router.post('/batch', wrap(async (req, res) => {
     basePrice: 0,
     originalPrice: 0,
     stock: t.stock,
+    // 卡介绍：默认随 SKU 一并复制，取消勾选「复制内容-卡介绍」则置空
+    description: copy.description !== false ? (t.description || '') : '',
   });
 
   for (const aid of validIds) {

@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS product_sku (
   product_id INT UNSIGNED NOT NULL,
   card_type VARCHAR(20) NOT NULL DEFAULT 'DURATION' COMMENT 'DURATION时长卡 COUNT次卡',
   name VARCHAR(100) NOT NULL COMMENT '季卡/半年卡/年卡/永久卡/10次卡',
+  description TEXT NULL COMMENT '卡介绍（SKU 维度介绍文案，C 端展示用）',
   duration_months INT NULL COMMENT '时长卡：3/6/12，0=永久（历史数据可能有1）',
   use_count INT NULL COMMENT '次卡：次数',
   valid_type VARCHAR(20) NOT NULL DEFAULT 'D365' COMMENT '次卡时间窗 D30/D365/PERMANENT',

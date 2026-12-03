@@ -62,6 +62,12 @@
           <el-table-column label="有效期 / 权益" width="150">
             <template #default="{ row }">{{ skuBenefitText(row) }}</template>
           </el-table-column>
+          <el-table-column label="卡介绍" min-width="120">
+            <template #default="{ row }">
+              <span v-if="row.description" :title="row.description" class="desc-ellipsis">{{ row.description }}</span>
+              <span v-else class="dim">-</span>
+            </template>
+          </el-table-column>
           <el-table-column label="使用范围" min-width="200">
             <template #default="{ row }">
               <div>{{ regionText(row.regions) }}</div>
@@ -170,6 +176,13 @@
         <el-form-item v-if="skuForm.isLimited" label="库存" required>
           <el-input-number v-model="skuForm.stock" :min="0" :max="999999" :controls="false" style="width: 140px" />
         </el-form-item>
+
+        <el-form-item label="卡介绍">
+          <el-input
+            v-model="skuForm.description" type="textarea" :rows="3" maxlength="500" show-word-limit
+            placeholder="介绍该 SKU 的权益内容与使用说明，选填，C 端商品详情展示用"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="skuDialogVisible = false">取消</el-button>
@@ -267,6 +280,7 @@ onMounted(async () => {
       scopeScenicIds: parseJson(s.scope_scenic_ids).map(Number),
       platforms: parseJson(s.platforms),
       stock: s.stock,
+      description: s.description || '', // 卡介绍
     }));
   }
 });
@@ -296,7 +310,7 @@ function openSkuDialog(row, index) {
     id: null, cardType: 'DURATION', durationMonths: 3, useCount: 10, validType: 'D365',
     effectiveMode: 'IMMEDIATE', effectiveAt: null, autoInvalid: true,
     regionsMode: 'NATIONWIDE', regionCodes: [], scopeType: 'LEVEL', scopeLevels: [], scopeScenicIds: [],
-    platforms: ['MINI_PROGRAM'], isLimited: false, stock: null,
+    platforms: ['MINI_PROGRAM'], isLimited: false, stock: null, description: '',
   }, row ? {
     id: row.id, cardType: row.cardType,
     durationMonths: row.durationMonths, useCount: row.useCount, validType: row.validType,
@@ -306,6 +320,7 @@ function openSkuDialog(row, index) {
     scopeType: row.scopeType, scopeLevels: [...row.scopeLevels], scopeScenicIds: [...row.scopeScenicIds],
     platforms: [...row.platforms],
     isLimited: row.stock != null, stock: row.stock,
+    description: row.description || '',
   } : {});
   if (skuForm.cardType === 'DURATION') ensureDurationOption(skuForm.durationMonths);
   // 新增 SKU 且商品挂了景区：权益范围默认指向该景区（编辑已有 SKU 不联动）
@@ -356,6 +371,7 @@ function confirmSku() {
     scopeScenicIds: skuForm.scopeType === 'SCENIC' ? [...skuForm.scopeScenicIds] : [],
     platforms: [...skuForm.platforms],
     stock: skuForm.isLimited ? skuForm.stock : null,
+    description: (skuForm.description || '').trim(),
   };
   // 同配置去重（与后端规则一致：卡类型 + 规格 + 权益范围 + 地理范围）
   const key = skuDedupeKey(item);
@@ -474,5 +490,6 @@ async function save() {
 .sku-table { width: 100%; margin-top: 10px; }
 .sku-tip { margin-bottom: 10px; }
 .dim { color: #909399; font-size: 12px; }
+.desc-ellipsis { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: #909399; font-size: 12px; }
 .footer-bar { margin-top: 16px; padding-top: 12px; border-top: 1px solid #ebeef5; }
 </style>
