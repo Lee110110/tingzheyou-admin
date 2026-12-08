@@ -3,6 +3,7 @@ const { query, queryOne } = require('../config/db');
 const { wrap, ok, parsePage, like, HttpError, toInt } = require('../utils/helpers');
 const { authRequired, permRequired } = require('../middleware/auth');
 const opLog = require('../services/opLog');
+const { USER_CHANNELS } = require('../utils/constants');
 
 router.use(authRequired, permRequired('recommend'));
 
@@ -22,6 +23,11 @@ router.get('/list', wrap(async (req, res) => {
   if (req.query.cityCode) {
     where.push('(r.region_codes IS NULL OR JSON_LENGTH(r.region_codes) = 0 OR JSON_CONTAINS(r.region_codes, ?))');
     params.push(JSON.stringify(String(req.query.cityCode)));
+  }
+  // 模拟查看平台（混合式口径与 C 端一致）：显示 平台专属 + 全部平台
+  if (req.query.platform) {
+    where.push('(r.platforms IS NULL OR JSON_LENGTH(r.platforms) = 0 OR JSON_CONTAINS(r.platforms, ?))');
+    params.push(JSON.stringify(String(req.query.platform)));
   }
   if (req.query.scope === 'NATIONAL') {
     where.push('(r.region_codes IS NULL OR JSON_LENGTH(r.region_codes) = 0)');
@@ -48,6 +54,14 @@ async function pickRegionCodes(raw) {
   return codes;
 }
 
+// 适用平台：MINI_PROGRAM/IOS/ANDROID/HARMONY/H5 数组；空=全部平台
+function pickPlatforms(raw) {
+  const platforms = [...new Set((Array.isArray(raw) ? raw : []).map(String).filter(Boolean))];
+  const invalid = platforms.filter(p => !USER_CHANNELS.includes(p));
+  if (invalid.length) throw new HttpError(`平台不合法：${invalid.join('、')}`);
+  return platforms;
+}
+
 router.post('/', wrap(async (req, res) => {
   const body = req.body || {};
   const spotId = toInt(body.spotId);
@@ -64,9 +78,10 @@ router.post('/', wrap(async (req, res) => {
   const cover = String(body.cover || '').trim() || spot.image || '';
   const weight = toInt(body.weight, 0);
   const regionCodes = await pickRegionCodes(body.regionCodes);
+  const platforms = pickPlatforms(body.platforms);
   const result = await query(
-    'INSERT INTO recommendation (spot_id, title, summary, cover, weight, region_codes) VALUES (?,?,?,?,?,?)',
-    [spotId, title, summary, cover, weight, JSON.stringify(regionCodes)]
+    'INSERT INTO recommendation (spot_id, title, summary, cover, weight, region_codes, platforms) VALUES (?,?,?,?,?,?,?)',
+    [spotId, title, summary, cover, weight, JSON.stringify(regionCodes), JSON.stringify(platforms)]
   );
   const created = await queryOne('SELECT * FROM recommendation WHERE id = ?', [result.insertId]);
   await opLog.record({ req, module: 'recommend', action: '新增推荐位', target: title, after: created });
@@ -82,14 +97,18 @@ router.put('/:id', wrap(async (req, res) => {
   const cover = String(body.cover || '').trim();
   const weight = toInt(body.weight, before.weight);
   if (!title) throw new HttpError('请输入标题');
-  // 适用城市：字段缺失（如权重快捷保存）保持原值；传数组则校验后覆盖
+  // 适用城市 / 适用平台：字段缺失（如权重快捷保存）保持原值；传数组则校验后覆盖
   let regionCodesVal = before.region_codes ? JSON.stringify(before.region_codes) : JSON.stringify([]);
   if (body.regionCodes !== undefined && body.regionCodes !== null) {
     regionCodesVal = JSON.stringify(await pickRegionCodes(body.regionCodes));
   }
+  let platformsVal = before.platforms ? JSON.stringify(before.platforms) : JSON.stringify([]);
+  if (body.platforms !== undefined && body.platforms !== null) {
+    platformsVal = JSON.stringify(pickPlatforms(body.platforms));
+  }
   await query(
-    'UPDATE recommendation SET title = ?, summary = ?, cover = ?, weight = ?, region_codes = ? WHERE id = ?',
-    [title, summary, cover, weight, regionCodesVal, req.params.id]
+    'UPDATE recommendation SET title = ?, summary = ?, cover = ?, weight = ?, region_codes = ?, platforms = ? WHERE id = ?',
+    [title, summary, cover, weight, regionCodesVal, platformsVal, req.params.id]
   );
   const after = await queryOne('SELECT * FROM recommendation WHERE id = ?', [req.params.id]);
   await opLog.record({ req, module: 'recommend', action: '编辑推荐位', target: title, before, after });

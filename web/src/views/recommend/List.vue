@@ -4,6 +4,9 @@
       <div class="filter-bar">
         <el-input v-model="query.keyword" placeholder="标题" clearable @keyup.enter="search" />
         <RegionCascader v-model="query.city" placeholder="模拟查看城市" @update:model-value="search" />
+        <el-select v-model="query.platform" placeholder="模拟查看平台" clearable style="width: 130px" @change="search">
+          <el-option v-for="o in SKU_PLATFORM_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+        </el-select>
         <el-select v-model="query.scope" placeholder="范围" clearable style="width: 130px" @change="search">
           <el-option v-for="o in REGION_SCOPE_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
@@ -36,6 +39,12 @@
           <template #default="{ row }">
             <el-tag v-if="!regionText(row.region_codes)" type="info" size="small">全国通用</el-tag>
             <span v-else :title="regionNamesAll(row.region_codes)">{{ regionText(row.region_codes) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="适用平台" min-width="130">
+          <template #default="{ row }">
+            <el-tag v-if="!platformText(row.platforms)" type="info" size="small">全部平台</el-tag>
+            <span v-else>{{ platformText(row.platforms) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="可用状态" width="100">
@@ -104,6 +113,12 @@
           <RegionCascader v-model="form.regionCodes" multiple />
           <div class="dim" style="width: 100%">不选 = 全国通用（所有城市可见）；勾选省份 = 全省地级市全选；C 端按用户所在市展示命中内容</div>
         </el-form-item>
+        <el-form-item label="适用平台">
+          <el-checkbox-group v-model="form.platforms">
+            <el-checkbox v-for="o in SKU_PLATFORM_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-checkbox>
+          </el-checkbox-group>
+          <div class="dim" style="width: 100%">不勾选 = 全部平台显示；勾选后仅所选平台可见（如仅安卓投放）</div>
+        </el-form-item>
         <el-alert v-if="!form.id" type="info" :closable="false" title="创建后手动修改的标题/摘要/封面不会被景点信息覆盖" />
       </el-form>
       <template #footer>
@@ -118,7 +133,9 @@
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { recommendApi, scenicApi } from '../../api';
-import { PAGE_SIZE, REGION_SCOPE_OPTIONS } from '../../constants';
+import {
+  PAGE_SIZE, REGION_SCOPE_OPTIONS, SKU_PLATFORM_OPTIONS, USER_CHANNEL_LABELS,
+} from '../../constants';
 import ImageUpload from '../../components/ImageUpload.vue';
 import RegionCascader from '../../components/RegionCascader.vue';
 import { getRegionNames } from '../../utils/region';
@@ -127,14 +144,14 @@ const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
 const page = ref(1);
-const query = reactive({ keyword: '', city: [], scope: '' });
+const query = reactive({ keyword: '', city: [], scope: '', platform: '' });
 const regionNamesMap = ref({});
 
 const dialogVisible = ref(false);
 const saving = ref(false);
 const spotSearching = ref(false);
 const spotOptions = ref([]);
-const form = reactive({ id: null, spotId: null, title: '', summary: '', cover: '', weight: 0, regionCodes: [] });
+const form = reactive({ id: null, spotId: null, title: '', summary: '', cover: '', weight: 0, regionCodes: [], platforms: [] });
 
 onMounted(async () => {
   regionNamesMap.value = await getRegionNames();
@@ -154,6 +171,12 @@ function regionText(codes) {
   const names = arr.map(c => regionNamesMap.value[c] || c);
   return names.length > 3 ? `${names.slice(0, 3).join('、')} +${names.length}` : names.join('、');
 }
+// 适用平台展示：空 = 全部平台；否则平台名列表
+function platformText(platforms) {
+  const arr = codesOf(platforms);
+  if (!arr.length) return '';
+  return arr.map(p => USER_CHANNEL_LABELS[p] || p).join('、');
+}
 
 async function load() {
   loading.value = true;
@@ -161,7 +184,7 @@ async function load() {
     const data = await recommendApi.list({
       page: page.value, pageSize: PAGE_SIZE, keyword: query.keyword || '',
       cityCode: (Array.isArray(query.city) && query.city[1]) || '',
-      scope: query.scope || '',
+      scope: query.scope || '', platform: query.platform || '',
     });
     list.value = data.list.map(r => ({ ...r, _origWeight: r.weight }));
     total.value = data.total;
@@ -179,6 +202,7 @@ function reset() {
   query.keyword = '';
   query.city = [];
   query.scope = '';
+  query.platform = '';
   search();
 }
 
@@ -200,6 +224,7 @@ function openDialog(row) {
   form.cover = '';
   form.weight = 0;
   form.regionCodes = [];
+  form.platforms = [];
   spotOptions.value = [];
   if (row) {
     form.id = row.id;
@@ -208,6 +233,7 @@ function openDialog(row) {
     form.cover = row.cover || '';
     form.weight = row.weight;
     form.regionCodes = Array.isArray(row.region_codes) ? [...row.region_codes] : [];
+    form.platforms = Array.isArray(row.platforms) ? [...row.platforms] : [];
   }
   dialogVisible.value = true;
 }
@@ -220,13 +246,13 @@ async function save() {
     if (form.id) {
       await recommendApi.update(form.id, {
         title: form.title, summary: form.summary, cover: form.cover, weight: form.weight,
-        regionCodes: [...form.regionCodes],
+        regionCodes: [...form.regionCodes], platforms: [...form.platforms],
       });
       ElMessage.success('已保存');
     } else {
       await recommendApi.create({
         spotId: form.spotId, title: form.title, summary: form.summary, cover: form.cover, weight: form.weight,
-        regionCodes: [...form.regionCodes],
+        regionCodes: [...form.regionCodes], platforms: [...form.platforms],
       });
       ElMessage.success('已新增');
     }
@@ -238,10 +264,11 @@ async function save() {
 }
 
 async function saveWeight(row) {
-  // 权重快捷保存：带上原适用城市，防止覆盖（后端字段缺失也会保持原值）
+  // 权重快捷保存：带上原适用城市/适用平台，防止覆盖（后端字段缺失也会保持原值）
   await recommendApi.update(row.id, {
     title: row.title, summary: row.summary || '', cover: row.cover || '', weight: row.weight,
     regionCodes: Array.isArray(row.region_codes) ? [...row.region_codes] : [],
+    platforms: Array.isArray(row.platforms) ? [...row.platforms] : [],
   });
   row._origWeight = row.weight;
   ElMessage.success('权重已更新，列表按权重重新排序');

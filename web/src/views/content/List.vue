@@ -7,6 +7,9 @@
         </el-select>
         <el-input v-model="query.keyword" placeholder="标题" clearable @keyup.enter="search" />
         <RegionCascader v-model="query.city" placeholder="模拟查看城市" @update:model-value="search" />
+        <el-select v-model="query.platform" placeholder="模拟查看平台" clearable style="width: 130px" @change="search">
+          <el-option v-for="o in SKU_PLATFORM_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+        </el-select>
         <el-select v-model="query.scope" placeholder="范围" clearable style="width: 130px" @change="search">
           <el-option v-for="o in REGION_SCOPE_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
@@ -44,6 +47,12 @@
           <template #default="{ row }">
             <el-tag v-if="!regionText(row.region_codes)" type="info" size="small">全国通用</el-tag>
             <span v-else :title="regionNamesAll(row.region_codes)">{{ regionText(row.region_codes) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="适用平台" min-width="130">
+          <template #default="{ row }">
+            <el-tag v-if="!platformText(row.platforms)" type="info" size="small">全部平台</el-tag>
+            <span v-else>{{ platformText(row.platforms) }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="weight" label="权重" width="80" />
@@ -95,6 +104,12 @@
           <RegionCascader v-model="form.regionCodes" multiple />
           <div class="dim" style="width: 100%">不选 = 全国通用（所有城市可见）；勾选省份 = 全省地级市全选；C 端按用户所在市展示命中内容</div>
         </el-form-item>
+        <el-form-item label="适用平台">
+          <el-checkbox-group v-model="form.platforms">
+            <el-checkbox v-for="o in SKU_PLATFORM_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</el-checkbox>
+          </el-checkbox-group>
+          <div class="dim" style="width: 100%">不勾选 = 全部平台显示；勾选后仅所选平台可见（如仅安卓投放）</div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -110,7 +125,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { contentApi } from '../../api';
 import {
   CONTENT_TYPE_OPTIONS, CONTENT_TYPE_LABELS, CONTENT_TYPE_TAG, LINK_TYPE_OPTIONS, LINK_TYPE_LABELS,
-  PAGE_SIZE, REGION_SCOPE_OPTIONS,
+  PAGE_SIZE, REGION_SCOPE_OPTIONS, SKU_PLATFORM_OPTIONS, USER_CHANNEL_LABELS,
 } from '../../constants';
 import ImageUpload from '../../components/ImageUpload.vue';
 import RegionCascader from '../../components/RegionCascader.vue';
@@ -120,12 +135,12 @@ const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
 const page = ref(1);
-const query = reactive({ type: '', keyword: '', city: [], scope: '' });
+const query = reactive({ type: '', keyword: '', city: [], scope: '', platform: '' });
 const regionNamesMap = ref({});
 
 const dialogVisible = ref(false);
 const saving = ref(false);
-const form = reactive({ id: null, type: 'AD', title: '', image: '', linkType: 'H5', linkUrl: '', weight: 0, regionCodes: [] });
+const form = reactive({ id: null, type: 'AD', title: '', image: '', linkType: 'H5', linkUrl: '', weight: 0, regionCodes: [], platforms: [] });
 
 onMounted(async () => {
   regionNamesMap.value = await getRegionNames();
@@ -145,6 +160,12 @@ function regionText(codes) {
   const names = arr.map(c => regionNamesMap.value[c] || c);
   return names.length > 3 ? `${names.slice(0, 3).join('、')} +${names.length}` : names.join('、');
 }
+// 适用平台展示：空 = 全部平台；否则平台名列表
+function platformText(platforms) {
+  const arr = codesOf(platforms);
+  if (!arr.length) return '';
+  return arr.map(p => USER_CHANNEL_LABELS[p] || p).join('、');
+}
 
 async function load() {
   loading.value = true;
@@ -152,7 +173,7 @@ async function load() {
     const data = await contentApi.list({
       page: page.value, pageSize: PAGE_SIZE, type: query.type || '', keyword: query.keyword || '',
       cityCode: (Array.isArray(query.city) && query.city[1]) || '',
-      scope: query.scope || '',
+      scope: query.scope || '', platform: query.platform || '',
     });
     list.value = data.list;
     total.value = data.total;
@@ -171,6 +192,7 @@ function reset() {
   query.keyword = '';
   query.city = [];
   query.scope = '';
+  query.platform = '';
   search();
 }
 
@@ -183,6 +205,7 @@ function openDialog(row) {
   form.linkUrl = '';
   form.weight = 0;
   form.regionCodes = [];
+  form.platforms = [];
   if (row) {
     form.id = row.id;
     form.type = row.type;
@@ -192,6 +215,7 @@ function openDialog(row) {
     form.linkUrl = row.link_url || '';
     form.weight = row.weight || 0;
     form.regionCodes = Array.isArray(row.region_codes) ? [...row.region_codes] : [];
+    form.platforms = Array.isArray(row.platforms) ? [...row.platforms] : [];
   }
   dialogVisible.value = true;
 }
@@ -206,6 +230,7 @@ async function save() {
     const body = {
       type: form.type, title: form.title, image: form.image, linkType: form.linkType,
       linkUrl: form.linkUrl, weight: form.weight, regionCodes: [...form.regionCodes],
+      platforms: [...form.platforms],
     };
     if (form.id) {
       await contentApi.update(form.id, body);

@@ -46,6 +46,11 @@
       <el-steps :active="flowActive" :status="flowStatus" align-center>
         <el-step v-for="s in flowSteps" :key="s.title" :title="s.title" :description="s.description" />
       </el-steps>
+      <!-- 部分退款：履约不受影响，步骤条下方提示；退款明细见退款记录 -->
+      <el-alert
+        v-if="order && order.pay_status === 'PART_REFUNDED'" type="warning" :closable="false" show-icon style="margin-top: 14px"
+        :title="`部分退款 ¥${(order.refundedAmount / 100).toFixed(2)}，权益使用不受影响；退款明细见下方退款记录`"
+      />
     </el-card>
 
     <el-card shadow="never">
@@ -118,17 +123,33 @@ async function load() {
 }
 
 // 状态流转（会员卡订单）：待支付 → 已支付待开卡 → 已开卡（权益生效）
-const flowSteps = computed(() => [{ title: '待支付' }, { title: '已支付待开卡' }, { title: '已开卡（权益生效）' }]);
+// 全额退款（REFUNDED）：在真实走过的步骤后追加红色终态「已退款（权益终止）」——
+//   已开卡的显示四步（已开卡步不再标"权益生效"，因权益已终止）；未开卡的三步直达终态
+const flowSteps = computed(() => {
+  const o = order.value;
+  if (o && o.pay_status === 'REFUNDED') {
+    return o.fulfill_status === 'ACTIVATED'
+      ? [{ title: '待支付' }, { title: '已支付待开卡' }, { title: '已开卡' }, { title: '已退款（权益终止）' }]
+      : [{ title: '待支付' }, { title: '已支付待开卡' }, { title: '已退款（权益终止）' }];
+  }
+  return [{ title: '待支付' }, { title: '已支付待开卡' }, { title: '已开卡（权益生效）' }];
+});
 
 const flowActive = computed(() => {
   const o = order.value;
   if (!o) return 0;
+  if (o.pay_status === 'REFUNDED') return o.fulfill_status === 'ACTIVATED' ? 3 : 2;
   if (o.fulfill_status === 'ACTIVATED') return 3;
   if (o.paid_at) return 2;
   return 1;
 });
 
-const flowStatus = computed(() => (order.value && order.value.close_type ? 'error' : 'process'));
+// 已关闭 / 全额退款 = 异常终态（红色）
+const flowStatus = computed(() => {
+  const o = order.value;
+  if (!o) return 'process';
+  return o.close_type || o.pay_status === 'REFUNDED' ? 'error' : 'process';
+});
 
 async function cancelOrder() {
   let reason = '';

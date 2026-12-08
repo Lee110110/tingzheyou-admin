@@ -3,7 +3,7 @@ const { query, queryOne } = require('../config/db');
 const { wrap, ok, parsePage, like, HttpError, toInt } = require('../utils/helpers');
 const { authRequired, permRequired } = require('../middleware/auth');
 const opLog = require('../services/opLog');
-const { CONTENT_TYPES, LINK_TYPES } = require('../utils/constants');
+const { CONTENT_TYPES, LINK_TYPES, USER_CHANNELS } = require('../utils/constants');
 
 router.use(authRequired, permRequired('content'));
 
@@ -21,7 +21,7 @@ function pickSlot(body) {
   };
 }
 
-// 列表：按 type / 关键词 / 适用城市（模拟查看） / 范围筛选
+// 列表：按 type / 关键词 / 适用城市（模拟查看） / 适用平台（模拟查看） / 范围筛选
 router.get('/list', wrap(async (req, res) => {
   const { page, pageSize, offset } = parsePage(req.query);
   const where = ['is_deleted = 0'];
@@ -32,6 +32,11 @@ router.get('/list', wrap(async (req, res) => {
   if (req.query.cityCode) {
     where.push('(region_codes IS NULL OR JSON_LENGTH(region_codes) = 0 OR JSON_CONTAINS(region_codes, ?))');
     params.push(JSON.stringify(String(req.query.cityCode)));
+  }
+  // 模拟查看平台（混合式口径与 C 端一致）：显示 平台专属 + 全部平台
+  if (req.query.platform) {
+    where.push('(platforms IS NULL OR JSON_LENGTH(platforms) = 0 OR JSON_CONTAINS(platforms, ?))');
+    params.push(JSON.stringify(String(req.query.platform)));
   }
   if (req.query.scope === 'NATIONAL') {
     where.push('(region_codes IS NULL OR JSON_LENGTH(region_codes) = 0)');
@@ -58,6 +63,14 @@ async function pickRegionCodes(raw) {
   return codes;
 }
 
+// 适用平台：MINI_PROGRAM/IOS/ANDROID/HARMONY/H5 数组；空=全部平台
+function pickPlatforms(raw) {
+  const platforms = [...new Set((Array.isArray(raw) ? raw : []).map(String).filter(Boolean))];
+  const invalid = platforms.filter(p => !USER_CHANNELS.includes(p));
+  if (invalid.length) throw new HttpError(`平台不合法：${invalid.join('、')}`);
+  return platforms;
+}
+
 router.post('/', wrap(async (req, res) => {
   const data = pickSlot(req.body);
   if (!data.type) throw new HttpError('请选择内容位类型');
@@ -65,9 +78,10 @@ router.post('/', wrap(async (req, res) => {
   if (!data.image) throw new HttpError('请上传图片');
   if (!data.link_url) throw new HttpError('请输入对应链接');
   const regionCodes = await pickRegionCodes(req.body.regionCodes);
+  const platforms = pickPlatforms(req.body.platforms);
   const result = await query(
-    'INSERT INTO content_slot (type, title, image, link_type, link_url, weight, region_codes) VALUES (?,?,?,?,?,?,?)',
-    [data.type, data.title, data.image, data.link_type, data.link_url, data.weight, JSON.stringify(regionCodes)]
+    'INSERT INTO content_slot (type, title, image, link_type, link_url, weight, region_codes, platforms) VALUES (?,?,?,?,?,?,?,?)',
+    [data.type, data.title, data.image, data.link_type, data.link_url, data.weight, JSON.stringify(regionCodes), JSON.stringify(platforms)]
   );
   const created = await queryOne('SELECT * FROM content_slot WHERE id = ?', [result.insertId]);
   await opLog.record({ req, module: 'content', action: `新增${data.type === 'AD' ? '广告' : '轮播图'}`, target: created.title, after: created });
@@ -81,14 +95,18 @@ router.put('/:id', wrap(async (req, res) => {
   if (!data.title) throw new HttpError('请输入标题');
   if (!data.image) throw new HttpError('请上传图片');
   if (!data.link_url) throw new HttpError('请输入对应链接');
-  // 适用城市：字段缺失保持原值；传数组则校验后覆盖
+  // 适用城市 / 适用平台：字段缺失保持原值；传数组则校验后覆盖
   let regionCodesVal = before.region_codes ? JSON.stringify(before.region_codes) : JSON.stringify([]);
   if (req.body.regionCodes !== undefined && req.body.regionCodes !== null) {
     regionCodesVal = JSON.stringify(await pickRegionCodes(req.body.regionCodes));
   }
+  let platformsVal = before.platforms ? JSON.stringify(before.platforms) : JSON.stringify([]);
+  if (req.body.platforms !== undefined && req.body.platforms !== null) {
+    platformsVal = JSON.stringify(pickPlatforms(req.body.platforms));
+  }
   await query(
-    'UPDATE content_slot SET type=?, title=?, image=?, link_type=?, link_url=?, weight=?, region_codes=? WHERE id=?',
-    [data.type || before.type, data.title, data.image, data.link_type, data.link_url, data.weight, regionCodesVal, req.params.id]
+    'UPDATE content_slot SET type=?, title=?, image=?, link_type=?, link_url=?, weight=?, region_codes=?, platforms=? WHERE id=?',
+    [data.type || before.type, data.title, data.image, data.link_type, data.link_url, data.weight, regionCodesVal, platformsVal, req.params.id]
   );
   const after = await queryOne('SELECT * FROM content_slot WHERE id = ?', [req.params.id]);
   await opLog.record({ req, module: 'content', action: `编辑${after.type === 'AD' ? '广告' : '轮播图'}`, target: after.title, before, after });
