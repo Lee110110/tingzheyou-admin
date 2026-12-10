@@ -3,6 +3,8 @@
     <el-card class="page-card" shadow="never">
       <div class="filter-bar">
         <el-input v-model="query.keyword" placeholder="用户ID / 手机号 / 昵称" clearable @keyup.enter="search" />
+        <el-input v-model="query.ip" placeholder="登录IP（支持前缀）" clearable @keyup.enter="search" />
+        <el-input v-model="query.city" placeholder="IP所在城市" clearable @keyup.enter="search" />
         <el-select v-model="query.channel" placeholder="注册渠道" clearable style="width: 120px">
           <el-option v-for="o in USER_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
@@ -60,6 +62,15 @@
             <span class="money">¥{{ (row.total_spent / 100).toFixed(2) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="最近登录IP" width="130">
+          <template #default="{ row }">
+            <span v-if="row.last_login_ip">{{ row.last_login_ip }}</span>
+            <span v-else class="dim">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="IP城市" width="110">
+          <template #default="{ row }">{{ row.last_login_city || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="registered_at" label="注册时间" width="160" />
         <el-table-column label="操作" width="80" fixed="right">
           <template #default="{ row }">
@@ -91,7 +102,7 @@ const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
 const page = ref(1);
-const query = reactive({ keyword: '', channel: '', tag: '', range: null });
+const query = reactive({ keyword: '', ip: '', city: '', channel: '', tag: '', range: null });
 
 onMounted(load);
 
@@ -100,7 +111,8 @@ async function load() {
   try {
     const data = await userApi.list({
       page: page.value, pageSize: PAGE_SIZE,
-      keyword: query.keyword || '', channel: query.channel || '', tag: query.tag || '',
+      keyword: query.keyword || '', ip: query.ip || '', city: query.city || '',
+      channel: query.channel || '', tag: query.tag || '',
       startDate: (query.range && query.range[0]) || '',
       endDate: (query.range && query.range[1]) || '',
     });
@@ -118,6 +130,8 @@ function search() {
 
 function reset() {
   query.keyword = '';
+  query.ip = '';
+  query.city = '';
   query.channel = '';
   query.tag = '';
   query.range = null;

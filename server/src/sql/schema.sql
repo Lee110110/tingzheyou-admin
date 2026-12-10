@@ -231,7 +231,10 @@ CREATE TABLE IF NOT EXISTS user (
   channel VARCHAR(20) NOT NULL DEFAULT 'MINI_PROGRAM' COMMENT '注册渠道：MINI_PROGRAM/IOS/ANDROID/HARMONY/H5（历史数据可能含 APP，已迁移为 IOS）',
   registered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_login_at DATETIME NULL,
-  KEY idx_phone (phone)
+  last_login_ip VARCHAR(45) NULL COMMENT '最近登录 IP（C 端登录时写入）',
+  last_login_city VARCHAR(50) NULL COMMENT '最近登录 IP 所在城市（C 端解析后写入）',
+  KEY idx_phone (phone),
+  KEY idx_last_login_ip (last_login_ip)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='C端用户';
 
 CREATE TABLE IF NOT EXISTS membership (

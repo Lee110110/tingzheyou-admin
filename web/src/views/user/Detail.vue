@@ -15,6 +15,8 @@
         <el-descriptions-item label="注册渠道">{{ USER_CHANNEL_LABELS[profile.channel] || profile.channel }}</el-descriptions-item>
         <el-descriptions-item label="注册时间">{{ profile.registered_at }}</el-descriptions-item>
         <el-descriptions-item label="最近登录">{{ profile.last_login_at || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="最近登录IP">{{ profile.last_login_ip || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="IP所在城市">{{ profile.last_login_city || '-' }}</el-descriptions-item>
       </el-descriptions>
     </el-card>
 

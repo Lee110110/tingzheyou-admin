@@ -15,6 +15,8 @@ router.get('/list', wrap(async (req, res) => {
     params.push(toInt(kw, 0), like(kw), like(kw));
   }
   if (req.query.channel) { where.push('u.channel = ?'); params.push(req.query.channel); }
+  if (req.query.ip) { where.push('u.last_login_ip LIKE ?'); params.push(like(req.query.ip)); }
+  if (req.query.city) { where.push('u.last_login_city LIKE ?'); params.push(like(req.query.city)); }
   if (req.query.startDate) { where.push('u.registered_at >= ?'); params.push(req.query.startDate); }
   if (req.query.endDate) { where.push('u.registered_at <= ?'); params.push(`${req.query.endDate} 23:59:59`); }
   // 用户标签：MEMBER 会员 / EXPIRED_MEMBER 过期会员 / NORMAL 普通
