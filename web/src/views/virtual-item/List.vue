@@ -2,6 +2,12 @@
   <div>
     <el-card class="page-card" shadow="never">
       <div class="filter-bar">
+        <el-select v-model="channel" style="width: 190px" @change="onChannelChange">
+          <el-option
+            v-for="c in VIRTUAL_ITEM_CHANNELS" :key="c.pay_channel" :value="c.pay_channel"
+            :label="c.status === 'ACTIVE' ? c.label : `${c.label}（预留）`"
+          />
+        </el-select>
         <el-input v-model="query.keyword" placeholder="商品 / SKU / 道具ID" clearable @keyup.enter="search" />
         <el-select v-model="query.syncStatus" placeholder="同步状态" clearable style="width: 130px">
           <el-option v-for="o in VIRTUAL_SYNC_STATUS_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
@@ -12,6 +18,14 @@
         <div style="flex: 1" />
         <el-button :loading="loading" @click="load">刷新</el-button>
       </div>
+    </el-card>
+
+    <el-card v-if="isReservedChannel" class="page-card" shadow="never">
+      <el-alert
+        type="info" :closable="false" show-icon
+        :title="`${currentChannelMeta.label}为预留渠道，尚未接入同步服务`"
+        :description="`${currentChannelMeta.note}。接入后复用同一套 SKU ↔ 平台商品映射、定价同步与同步状态流程。`"
+      />
     </el-card>
 
     <el-card class="table-card" shadow="never">
@@ -66,8 +80,11 @@
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDialog(row)">配置</el-button>
-            <el-button v-if="row.item_id && row.sync_status === 'FAILED'" link type="warning" @click="resync(row)">重新同步</el-button>
+            <el-button link type="primary" :disabled="!isActiveChannel" @click="openDialog(row)">配置</el-button>
+            <el-button
+              v-if="row.item_id && row.sync_status === 'FAILED'"
+              link type="warning" :disabled="!isActiveChannel" @click="resync(row)"
+            >重新同步</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -86,7 +103,7 @@
     <el-dialog v-model="dialogVisible" :title="`虚拟商品配置：${form.productName} / ${form.skuName}`" width="620px" :close-on-click-modal="false">
       <el-form label-width="120px">
         <el-form-item label="支付渠道">
-          <span>{{ PAY_CHANNEL_LABELS[form.payChannel] || form.payChannel }}（本期）</span>
+          <span>{{ channelLabel(form.payChannel) }}</span>
         </el-form-item>
         <el-form-item label="虚拟支付售价">
           <template v-if="!form.itemId || form.syncStatus === 'UNSET'">
@@ -100,7 +117,7 @@
           <template v-else>
             <span class="money">¥{{ (form.effectivePrice / 100).toFixed(2) }}</span>
           </template>
-          <div class="dim" style="width: 100%">由定价方案（小程序 · 全部用户口径）命中价自动带入与更新</div>
+          <div class="dim" style="width: 100%">由定价方案按「渠道对应终端 + 全部用户 + 支付渠道」口径命中价自动带入与更新</div>
         </el-form-item>
         <el-form-item label="上下架">
           <el-switch v-model="form.enabled" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" />
@@ -142,20 +159,32 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { virtualItemApi } from '../../api';
 import {
   PAY_CHANNEL_LABELS, VIRTUAL_SYNC_STATUS_OPTIONS, VIRTUAL_SYNC_STATUS_LABELS,
-  VIRTUAL_SYNC_STATUS_TAG, PAGE_SIZE,
+  VIRTUAL_SYNC_STATUS_TAG, VIRTUAL_ITEM_CHANNELS, PAGE_SIZE,
 } from '../../constants';
 
 const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
 const page = ref(1);
+const channel = ref('WECHAT_VIRTUAL');
 const query = reactive({ keyword: '', syncStatus: '' });
 let refreshTimer = null;
+
+const currentChannelMeta = computed(
+  () => VIRTUAL_ITEM_CHANNELS.find(c => c.pay_channel === channel.value) || VIRTUAL_ITEM_CHANNELS[0]
+);
+const isActiveChannel = computed(() => currentChannelMeta.value.status === 'ACTIVE');
+const isReservedChannel = computed(() => !isActiveChannel.value);
+
+function channelLabel(code) {
+  const c = VIRTUAL_ITEM_CHANNELS.find(x => x.pay_channel === code);
+  return c ? c.label : (PAY_CHANNEL_LABELS[code] || code);
+}
 
 onMounted(load);
 
@@ -164,6 +193,7 @@ async function load() {
   try {
     const data = await virtualItemApi.list({
       page: page.value, pageSize: PAGE_SIZE,
+      channel: channel.value,
       keyword: query.keyword || '', syncStatus: query.syncStatus || '',
     });
     list.value = data.list;
@@ -176,6 +206,12 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+function onChannelChange() {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  page.value = 1;
+  load();
 }
 
 function search() {
@@ -202,7 +238,7 @@ const form = reactive({
 function openDialog(row) {
   Object.assign(form, {
     skuId: row.sku_id, skuName: row.sku_name, productName: row.product_name,
-    payChannel: row.pay_channel || 'WECHAT_VIRTUAL',
+    payChannel: row.pay_channel || channel.value,
     itemId: row.item_id || null,
     enabled: row.item_id ? row.enabled : 1,
     platformProductId: row.platform_product_id || '', effectivePrice: row.price || 0,
@@ -212,14 +248,14 @@ function openDialog(row) {
   history.value = [];
   dialogVisible.value = true;
   if (row.item_id) {
-    virtualItemApi.history(row.sku_id).then(h => { history.value = h || []; }).catch(() => {});
+    virtualItemApi.history(row.sku_id, { channel: form.payChannel }).then(h => { history.value = h || []; }).catch(() => {});
   }
 }
 
 async function save() {
   saving.value = true;
   try {
-    await virtualItemApi.save(form.skuId, { enabled: form.enabled });
+    await virtualItemApi.save(form.skuId, { enabled: form.enabled, payChannel: form.payChannel });
     ElMessage.success('已保存');
     dialogVisible.value = false;
     load();
@@ -229,7 +265,7 @@ async function save() {
 }
 
 async function resync(row) {
-  await virtualItemApi.resync(row.sku_id);
+  await virtualItemApi.resync(row.sku_id, { payChannel: channel.value });
   ElMessage.success('已重新提交同步');
   load();
 }

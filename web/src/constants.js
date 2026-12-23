@@ -198,6 +198,27 @@ export const VIRTUAL_SYNC_STATUS_OPTIONS = [
 export const VIRTUAL_SYNC_STATUS_LABELS = { UNSET: '待定价', PENDING: '同步中', EFFECTIVE: '已生效', FAILED: '同步失败' };
 export const VIRTUAL_SYNC_STATUS_TAG = { UNSET: 'info', PENDING: 'warning', EFFECTIVE: 'success', FAILED: 'danger' };
 
+// 虚拟商品渠道（多支付平台预留：ACTIVE 已接入同步流程 / RESERVED 预留未接入）
+// terminal：该渠道在定价方案「适用渠道（终端）」维度下对应的终端
+export const VIRTUAL_ITEM_CHANNELS = [
+  { pay_channel: 'WECHAT_VIRTUAL', label: '微信虚拟支付', status: 'ACTIVE', terminal: 'MINI_PROGRAM', note: '本期已接入：小程序虚拟商品（安卓微信支付 / iOS 苹果内购）' },
+  { pay_channel: 'APPLE_IAP', label: '苹果支付', status: 'RESERVED', terminal: 'IOS', note: '预留：独立 iOS App 的 App Store Connect 内购商品' },
+  { pay_channel: 'GOOGLE_PLAY', label: 'Google Play 支付', status: 'RESERVED', terminal: 'ANDROID', note: '预留：海外安卓 App 的 Google Play 一次性内购商品' },
+  { pay_channel: 'HUAWEI_IAP', label: '华为内支付', status: 'RESERVED', terminal: 'HARMONY', note: '预留：鸿蒙 App 内支付' },
+];
+
+// 定价方案适用支付渠道（ALL=全部支付渠道）
+export const PLAN_PAY_CHANNEL_OPTIONS = [
+  { value: 'ALL', label: '全部支付渠道' },
+  { value: 'WECHAT_PAY', label: '微信支付' },
+  { value: 'WECHAT_VIRTUAL', label: '微信虚拟支付' },
+  { value: 'APPLE_IAP', label: '苹果支付' },
+  { value: 'ALIPAY', label: '支付宝支付' },
+  { value: 'GOOGLE_PLAY', label: 'Google Play 支付' },
+  { value: 'HUAWEI_IAP', label: '华为内支付' },
+];
+export const PLAN_PAY_CHANNEL_LABELS = Object.fromEntries(PLAN_PAY_CHANNEL_OPTIONS.map(o => [o.value, o.label]));
+
 // 对账结算
 export const SETTLE_STATUS_OPTIONS = [
   { value: 'CLEAN', label: '已对账' },

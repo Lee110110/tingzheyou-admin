@@ -9,6 +9,9 @@
         <el-select v-model="query.channel" placeholder="渠道" clearable style="width: 120px">
           <el-option v-for="o in PLAN_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
+        <el-select v-model="query.payChannel" placeholder="支付渠道" clearable style="width: 140px">
+          <el-option v-for="o in PAY_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+        </el-select>
         <el-select v-model="query.status" placeholder="状态" clearable style="width: 110px">
           <el-option v-for="o in PLAN_STATUS_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
@@ -32,6 +35,9 @@
             <div class="dim">
               <el-tag size="small" :type="row.audience === 'ALL' ? 'info' : 'warning'">{{ PLAN_AUDIENCE_LABELS[row.audience] || row.audience }}</el-tag>
               <el-tag size="small" style="margin-left: 4px">{{ PLAN_CHANNEL_LABELS[row.channel] || row.channel }}</el-tag>
+              <el-tag size="small" style="margin-left: 4px" :type="row.pay_channel && row.pay_channel !== 'ALL' ? 'success' : 'info'">
+                {{ PLAN_PAY_CHANNEL_LABELS[row.pay_channel || 'ALL'] || row.pay_channel }}
+              </el-tag>
             </div>
           </template>
         </el-table-column>
@@ -95,7 +101,7 @@
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑定价方案' : '新建定价方案'" width="780px" :close-on-click-modal="false">
       <el-alert
         type="info" :closable="false" show-icon style="margin-bottom: 14px"
-        :title="(form.id ? '命中规则：优先级大的优先 → 渠道精确 > 全部渠道 → 创建时间新的优先' : '新建方案默认为停用状态，保存后需手动启用才参与价格匹配') + '；生效价（小程序 · 全部用户口径）自动同步到虚拟商品售价'"
+        :title="(form.id ? '命中规则：优先级大的优先 → 渠道精确 > 全部渠道 → 支付渠道精确 > 全部支付渠道 → 创建时间新的优先' : '新建方案默认为停用状态，保存后需手动启用才参与价格匹配') + '；各已接入渠道按「对应终端 + 全部用户 + 支付渠道」口径命中价自动同步到虚拟商品售价'"
       />
       <el-form label-width="100px">
         <el-row>
@@ -125,6 +131,16 @@
                 <el-option v-for="o in PLAN_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
               </el-select>
               <div class="dim" style="width: 100%">仅作价格匹配条件，不能超出 SKU 的可售卖渠道范围</div>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row>
+          <el-col :span="12">
+            <el-form-item label="支付渠道" required>
+              <el-select v-model="form.payChannel" style="width: 100%">
+                <el-option v-for="o in PLAN_PAY_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+              </el-select>
+              <div class="dim" style="width: 100%">仅作价格匹配条件：全部支付渠道，或指定支付渠道单独定价（如苹果支付）</div>
             </el-form-item>
           </el-col>
         </el-row>
@@ -298,6 +314,11 @@
             <el-option v-for="o in PLAN_CHANNEL_OPTIONS.filter(o => o.value !== 'ALL')" :key="o.value" :value="o.value" :label="o.label" />
           </el-select>
         </el-form-item>
+        <el-form-item label="支付渠道">
+          <el-select v-model="resolve.payChannel" style="width: 100%">
+            <el-option v-for="o in PLAN_PAY_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="适用人群">
           <el-select v-model="resolve.audience" style="width: 100%">
             <el-option v-for="o in PLAN_AUDIENCE_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
@@ -348,6 +369,7 @@ import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
 import { pricingApi, productApi } from '../../api';
 import {
   PLAN_AUDIENCE_OPTIONS, PLAN_AUDIENCE_LABELS, PLAN_CHANNEL_OPTIONS, PLAN_CHANNEL_LABELS,
+  PLAN_PAY_CHANNEL_OPTIONS, PLAN_PAY_CHANNEL_LABELS, PAY_CHANNEL_OPTIONS,
   PLAN_STATUS_OPTIONS, PLAN_STATUS_LABELS, PAGE_SIZE,
   SCENIC_LEVEL_OPTIONS, SCENIC_LEVEL_LABELS, CARD_TYPE_OPTIONS, CARD_TYPE_LABELS,
 } from '../../constants';
@@ -357,14 +379,14 @@ const loading = ref(false);
 const list = ref([]);
 const total = ref(0);
 const page = ref(1);
-const query = reactive({ keyword: '', audience: '', channel: '', status: '' });
+const query = reactive({ keyword: '', audience: '', channel: '', payChannel: '', status: '' });
 
 const productOptions = ref([]);
 
 const dialogVisible = ref(false);
 const saving = ref(false);
 const form = reactive({
-  id: null, name: '', priority: 0, audience: 'ALL', channel: 'ALL',
+  id: null, name: '', priority: 0, audience: 'ALL', channel: 'ALL', payChannel: 'ALL',
   startAt: null, endAt: null, isPermanent: false, items: [],
 });
 const pickerProductId = ref('');
@@ -407,7 +429,7 @@ const itemSelected = ref([]);
 
 const resolveVisible = ref(false);
 const resolving = ref(false);
-const resolve = reactive({ productId: '', skuId: '', channel: 'MINI_PROGRAM', audience: 'ALL' });
+const resolve = reactive({ productId: '', skuId: '', channel: 'MINI_PROGRAM', audience: 'ALL', payChannel: 'ALL' });
 const resolveSkus = ref([]);
 const resolveResult = ref(null);
 
@@ -439,7 +461,8 @@ async function load() {
   try {
     const data = await pricingApi.list({
       page: page.value, pageSize: PAGE_SIZE,
-      keyword: query.keyword || '', audience: query.audience || '', channel: query.channel || '', status: query.status || '',
+      keyword: query.keyword || '', audience: query.audience || '', channel: query.channel || '',
+      payChannel: query.payChannel || '', status: query.status || '',
     });
     list.value = data.list;
     total.value = data.total;
@@ -457,6 +480,7 @@ function reset() {
   query.keyword = '';
   query.audience = '';
   query.channel = '';
+  query.payChannel = '';
   query.status = '';
   search();
 }
@@ -472,6 +496,7 @@ function openDialog(row) {
   form.priority = 0;
   form.audience = 'ALL';
   form.channel = 'ALL';
+  form.payChannel = 'ALL';
   form.startAt = null;
   form.endAt = null;
   form.isPermanent = false;
@@ -497,6 +522,7 @@ function openDialog(row) {
     form.priority = row.priority ?? 0;
     form.audience = row.audience || 'ALL';
     form.channel = row.channel;
+    form.payChannel = row.pay_channel || 'ALL';
     form.startAt = row.start_at;
     form.endAt = row.end_at || null;
     form.isPermanent = !row.end_at;
@@ -660,6 +686,7 @@ async function save() {
   }
   const body = {
     name: form.name, priority: form.priority ?? 0, audience: form.audience, channel: form.channel,
+    payChannel: form.payChannel || 'ALL',
     startAt: form.startAt, endAt: form.isPermanent ? null : form.endAt,
     items: form.items.map(it => ({ skuId: it.skuId, originalPrice: it.originalPrice, salePrice: it.salePrice })),
   };
@@ -710,7 +737,7 @@ async function runResolve() {
   if (!resolve.skuId) return ElMessage.warning('请选择 SKU');
   resolving.value = true;
   try {
-    resolveResult.value = await pricingApi.resolve(resolve.skuId, resolve.channel, resolve.audience);
+    resolveResult.value = await pricingApi.resolve(resolve.skuId, resolve.channel, resolve.audience, resolve.payChannel);
   } finally {
     resolving.value = false;
   }

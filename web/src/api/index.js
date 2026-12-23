@@ -63,7 +63,7 @@ export const pricingApi = {
   update: (id, data) => put(`/pricing/${id}`, data),
   remove: id => del(`/pricing/${id}`),
   setStatus: (id, status) => put(`/pricing/${id}/status`, { status }),
-  resolve: (skuId, channel, audience) => get('/pricing/resolve', { skuId, channel, audience }),
+  resolve: (skuId, channel, audience, payChannel) => get('/pricing/resolve', { skuId, channel, audience, payChannel }),
   skuBound: (skuId, excludePlanId) => get('/pricing/sku-bound', { skuId, excludePlanId }),
   skuBoundBatch: (skuIds, excludePlanId) => post('/pricing/sku-bound-batch', { skuIds, excludePlanId }),
 };
@@ -93,8 +93,8 @@ export const paymentApi = {
 export const virtualItemApi = {
   list: params => get('/virtual-item/list', params),
   save: (skuId, data) => put(`/virtual-item/${skuId}`, data),
-  resync: skuId => post(`/virtual-item/${skuId}/resync`),
-  history: skuId => get(`/virtual-item/${skuId}/history`),
+  resync: (skuId, data) => post(`/virtual-item/${skuId}/resync`, data),
+  history: (skuId, params) => get(`/virtual-item/${skuId}/history`, params),
 };
 
 export const settleApi = {

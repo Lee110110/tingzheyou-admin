@@ -5,7 +5,7 @@ const { authRequired, permRequired } = require('../middleware/auth');
 const opLog = require('../services/opLog');
 const pricing = require('../services/pricing');
 const virtualItemSync = require('../services/virtualItemSync');
-const { PLAN_CHANNELS, PLAN_AUDIENCES } = require('../utils/constants');
+const { PLAN_CHANNELS, PLAN_AUDIENCES, PLAN_PAY_CHANNELS } = require('../utils/constants');
 
 router.use(authRequired, permRequired('pricing'));
 
@@ -52,6 +52,7 @@ router.get('/list', wrap(async (req, res) => {
   if (req.query.keyword) { where.push('p.name LIKE ?'); params.push(like(req.query.keyword)); }
   if (req.query.audience) { where.push('p.audience = ?'); params.push(req.query.audience); }
   if (req.query.channel) { where.push('p.channel = ?'); params.push(req.query.channel); }
+  if (req.query.payChannel) { where.push('p.pay_channel = ?'); params.push(req.query.payChannel); }
   if (req.query.status) { where.push('p.status = ?'); params.push(req.query.status); }
   const whereSql = where.join(' AND ');
   const total = (await queryOne(`SELECT COUNT(*) AS c FROM price_plan p WHERE ${whereSql}`, params)).c;
@@ -67,8 +68,9 @@ router.get('/resolve', wrap(async (req, res) => {
   const skuId = toInt(req.query.skuId);
   const channel = req.query.channel || 'MINI_PROGRAM';
   const audience = req.query.audience || 'ALL';
+  const payChannel = req.query.payChannel || 'ALL';
   if (!skuId) throw new HttpError('请指定 SKU');
-  ok(res, { channel, audience, skuId, ...await pricing.resolvePrice(skuId, channel, audience) });
+  ok(res, { channel, audience, payChannel, skuId, ...await pricing.resolvePrice(skuId, channel, audience, payChannel) });
 }));
 
 // SKU 已绑定的方案（创建/编辑时的冲突提示）
@@ -127,6 +129,7 @@ function validatePlanPayload(body) {
   const priority = toInt(body.priority, 0);
   if (priority < 0 || priority > 999) throw new HttpError('优先级必须在 0-999 之间');
   const channel = PLAN_CHANNELS.includes(body.channel) ? body.channel : 'ALL';
+  const payChannel = PLAN_PAY_CHANNELS.includes(body.payChannel) ? body.payChannel : 'ALL';
   const audience = PLAN_AUDIENCES.includes(body.audience) ? body.audience : 'ALL';
   const startAt = body.startAt;
   const endAt = body.endAt || null; // 为空 = 长期有效
@@ -145,7 +148,7 @@ function validatePlanPayload(body) {
     if (original < 0 || sale < 0) throw new HttpError('价格必须为不小于 0 的整数（单位：分）');
     if (sale > original) throw new HttpError('售价不能高于原价');
   }
-  return { name, priority, channel, audience, startAt, endAt, items };
+  return { name, priority, channel, payChannel, audience, startAt, endAt, items };
 }
 
 // 适用渠道不能超出所选 SKU 的可售卖渠道范围
@@ -171,8 +174,8 @@ router.post('/', wrap(async (req, res) => {
   await validateChannelScope(data.channel, data.items);
   const planId = await withTransaction(async conn => {
     const [result] = await conn.query(
-      "INSERT INTO price_plan (name, priority, channel, audience, start_at, end_at, status, created_by) VALUES (?,?,?,?,?,?,'DISABLED',?)",
-      [data.name, data.priority, data.channel, data.audience, data.startAt, data.endAt, req.adminUser.username]
+      "INSERT INTO price_plan (name, priority, channel, pay_channel, audience, start_at, end_at, status, created_by) VALUES (?,?,?,?,?,?,?,'DISABLED',?)",
+      [data.name, data.priority, data.channel, data.payChannel, data.audience, data.startAt, data.endAt, req.adminUser.username]
     );
     for (const it of data.items) {
       await conn.query(
@@ -196,8 +199,8 @@ router.put('/:id', wrap(async (req, res) => {
   const data = validatePlanPayload(req.body);
   await validateChannelScope(data.channel, data.items);
   await withTransaction(async conn => {
-    await conn.query('UPDATE price_plan SET name=?, priority=?, channel=?, audience=?, start_at=?, end_at=? WHERE id=?',
-      [data.name, data.priority, data.channel, data.audience, data.startAt, data.endAt, req.params.id]);
+    await conn.query('UPDATE price_plan SET name=?, priority=?, channel=?, pay_channel=?, audience=?, start_at=?, end_at=? WHERE id=?',
+      [data.name, data.priority, data.channel, data.payChannel, data.audience, data.startAt, data.endAt, req.params.id]);
     await conn.query('DELETE FROM price_plan_sku WHERE plan_id = ?', [req.params.id]);
     for (const it of data.items) {
       await conn.query('INSERT INTO price_plan_sku (plan_id, sku_id, original_price, sale_price) VALUES (?,?,?,?)',

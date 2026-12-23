@@ -3,6 +3,7 @@ const { query, queryOne, withTransaction } = require('../config/db');
 const { wrap, ok, parsePage, like, HttpError, toInt } = require('../utils/helpers');
 const { authRequired, permRequired } = require('../middleware/auth');
 const opLog = require('../services/opLog');
+const { VIRTUAL_ITEM_CHANNELS } = require('../utils/constants');
 
 router.use(authRequired, permRequired('product'));
 
@@ -144,12 +145,14 @@ async function saveSkus(conn, productId, skus) {
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [productId, ...params]
       );
-      // 新建 SKU 自动生成虚拟商品配置行（待定价：定价方案生效后自动带入售价并触发同步）
-      await conn.query(
-        `INSERT IGNORE INTO sku_pay_item (sku_id, pay_channel, platform_product_id, price, currency, enabled, sync_status)
-         VALUES (?, 'WECHAT_VIRTUAL', NULL, 0, 'CNY', 1, 'UNSET')`,
-        [result.insertId]
-      );
+      // 新建 SKU 自动生成虚拟商品配置行：每个已接入（ACTIVE）渠道各一行（待定价）
+      for (const ch of VIRTUAL_ITEM_CHANNELS.filter(c => c.status === 'ACTIVE')) {
+        await conn.query(
+          `INSERT IGNORE INTO sku_pay_item (sku_id, pay_channel, platform_product_id, price, currency, enabled, sync_status)
+           VALUES (?, ?, NULL, 0, 'CNY', 1, 'UNSET')`,
+          [result.insertId, ch.pay_channel]
+        );
+      }
     }
   }
 }

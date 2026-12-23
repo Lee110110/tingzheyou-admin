@@ -2,24 +2,27 @@ const { query } = require('../config/db');
 
 /**
  * 定价命中规则：
- * 1. 候选 = 启用中 + 渠道匹配（精确或全部渠道）+ 人群匹配（全部用户或指定标签）+ 当前时间在生效周期内（end_at 为空 = 长期有效）+ 包含该 SKU
- * 2. 排序：优先级大的在前；渠道精确匹配 > 全部渠道；再比创建时间，新的优先
+ * 1. 候选 = 启用中 + 渠道匹配（精确或全部渠道）+ 支付渠道匹配（精确或全部支付渠道）
+ *    + 人群匹配（全部用户或指定标签）+ 当前时间在生效周期内（end_at 为空 = 长期有效）+ 包含该 SKU
+ * 2. 排序：优先级大的在前；渠道精确匹配 > 全部渠道；支付渠道精确匹配 > 全部支付渠道；再比创建时间，新的优先
  * 3. 一笔交易只命中一条；无命中时按 SKU 基础价（历史数据）
  */
-async function resolvePrice(skuId, channel, audience = 'ALL') {
+async function resolvePrice(skuId, channel, audience = 'ALL', payChannel = 'ALL') {
   const rows = await query(
-    `SELECT p.id, p.name, p.priority, p.channel, p.audience, ps.sale_price, ps.original_price
+    `SELECT p.id, p.name, p.priority, p.channel, p.pay_channel, p.audience, ps.sale_price, ps.original_price
      FROM price_plan p
      JOIN price_plan_sku ps ON ps.plan_id = p.id
      WHERE ps.sku_id = ? AND p.status = 'ENABLED'
        AND p.start_at <= NOW() AND (p.end_at IS NULL OR p.end_at >= NOW())
        AND (p.channel = 'ALL' OR p.channel = ?)
+       AND (p.pay_channel = 'ALL' OR p.pay_channel = ?)
        AND (p.audience = 'ALL' OR p.audience = ?)
      ORDER BY p.priority DESC,
               CASE WHEN p.channel = ? THEN 0 ELSE 1 END,
+              CASE WHEN p.pay_channel = ? THEN 0 ELSE 1 END,
               p.created_at DESC
      LIMIT 1`,
-    [skuId, channel, audience, channel]
+    [skuId, channel, payChannel, audience, channel, payChannel]
   );
   if (rows.length) {
     return {

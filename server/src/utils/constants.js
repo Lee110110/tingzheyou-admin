@@ -54,6 +54,20 @@ const PAY_METHOD_LABELS = {
   ALIPAY: '支付宝支付', GOOGLE_PLAY: 'Google Play', HUAWEI_IAP: '华为内支付',
 };
 
+// 虚拟商品渠道（sku_pay_item.pay_channel）：
+// ACTIVE=已接入同步流程；RESERVED=预留（表结构/接口已就绪，待平台 API 对接后启用）
+// terminal：该渠道在定价方案「适用渠道（终端）」维度下对应的终端，用于解析该渠道的虚拟商品售价
+const VIRTUAL_ITEM_CHANNELS = [
+  { pay_channel: 'WECHAT_VIRTUAL', label: '微信虚拟支付', status: 'ACTIVE', terminal: 'MINI_PROGRAM', note: '本期已接入：小程序虚拟商品（安卓微信支付 / iOS 苹果内购）' },
+  { pay_channel: 'APPLE_IAP', label: '苹果支付', status: 'RESERVED', terminal: 'IOS', note: '预留：独立 iOS App 的 App Store Connect 内购商品' },
+  { pay_channel: 'GOOGLE_PLAY', label: 'Google Play 支付', status: 'RESERVED', terminal: 'ANDROID', note: '预留：海外安卓 App 的 Google Play 一次性内购商品' },
+  { pay_channel: 'HUAWEI_IAP', label: '华为内支付', status: 'RESERVED', terminal: 'HARMONY', note: '预留：鸿蒙 App 内支付' },
+];
+const VIRTUAL_ITEM_CHANNEL_LABELS = Object.fromEntries(VIRTUAL_ITEM_CHANNELS.map(c => [c.pay_channel, c.label]));
+
+// 定价方案适用支付渠道（ALL=全部支付渠道）
+const PLAN_PAY_CHANNELS = ['ALL', ...PAY_CHANNELS];
+
 // 用户渠道（小程序/iOS/安卓/鸿蒙/H5；APP 已拆分为 IOS/ANDROID/HARMONY，标签保留 APP 用于展示历史数据）
 const USER_CHANNELS = ['MINI_PROGRAM', 'IOS', 'ANDROID', 'HARMONY', 'H5'];
 const USER_CHANNEL_LABELS = { MINI_PROGRAM: '小程序', IOS: 'iOS', ANDROID: '安卓', HARMONY: '鸿蒙', H5: 'H5', APP: 'APP(历史)' };
@@ -78,6 +92,7 @@ module.exports = {
   REDEEM_VALID, REDEEM_VALID_LABELS, REDEEM_BATCH_STATUS, REDEEM_BATCH_STATUS_LABELS, CODE_STATUS, CODE_STATUS_LABELS,
   ORDER_TYPE, ORDER_TYPE_LABELS, PAY_STATUS, PAY_STATUS_LABELS, FULFILL_STATUS, FULFILL_STATUS_LABELS, CLOSE_TYPE_LABELS,
   PAY_CHANNELS, PAY_CHANNEL_LABELS, PAY_METHOD_LABELS,
+  VIRTUAL_ITEM_CHANNELS, VIRTUAL_ITEM_CHANNEL_LABELS, PLAN_PAY_CHANNELS,
   USER_CHANNELS, USER_CHANNEL_LABELS,
   MEMBERSHIP_STATUS, MEMBERSHIP_STATUS_LABELS,
   CONTENT_TYPES, CONTENT_TYPE_LABELS, LINK_TYPES, LINK_TYPE_LABELS,
