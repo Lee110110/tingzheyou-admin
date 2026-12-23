@@ -95,7 +95,7 @@
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑定价方案' : '新建定价方案'" width="780px" :close-on-click-modal="false">
       <el-alert
         type="info" :closable="false" show-icon style="margin-bottom: 14px"
-        :title="form.id ? '命中规则：优先级大的优先 → 渠道精确 > 全部渠道 → 创建时间新的优先' : '新建方案默认为停用状态，保存后需手动启用才参与价格匹配'"
+        :title="(form.id ? '命中规则：优先级大的优先 → 渠道精确 > 全部渠道 → 创建时间新的优先' : '新建方案默认为停用状态，保存后需手动启用才参与价格匹配') + '；生效价（小程序 · 全部用户口径）自动同步到虚拟商品售价'"
       />
       <el-form label-width="100px">
         <el-row>

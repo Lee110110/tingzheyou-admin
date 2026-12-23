@@ -137,12 +137,18 @@ async function saveSkus(conn, productId, skus) {
         [...params, sku.id, productId]
       );
     } else {
-      await conn.query(
+      const [result] = await conn.query(
         `INSERT INTO product_sku (product_id, card_type, name, description, duration_months, use_count, valid_type,
            effective_mode, effective_at, auto_invalid, regions, scope_type, scope_levels, scope_scenic_ids,
            platforms, discount, base_price, original_price, stock)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [productId, ...params]
+      );
+      // 新建 SKU 自动生成虚拟商品配置行（待定价：定价方案生效后自动带入售价并触发同步）
+      await conn.query(
+        `INSERT IGNORE INTO sku_pay_item (sku_id, pay_channel, platform_product_id, price, currency, enabled, sync_status)
+         VALUES (?, 'WECHAT_VIRTUAL', NULL, 0, 'CNY', 1, 'UNSET')`,
+        [result.insertId]
       );
     }
   }

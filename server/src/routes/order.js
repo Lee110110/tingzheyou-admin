@@ -7,7 +7,7 @@ const orderOps = require('../services/orderOps');
 const { sendExcel } = require('../utils/excel');
 const {
   PAY_STATUS_LABELS, FULFILL_STATUS_LABELS, CLOSE_TYPE_LABELS,
-  PAY_METHOD_LABELS, USER_CHANNEL_LABELS,
+  PAY_METHOD_LABELS, PAY_CHANNEL_LABELS, USER_CHANNEL_LABELS,
 } = require('../utils/constants');
 
 router.use(authRequired, permRequired('order'));
@@ -34,6 +34,8 @@ function buildWhere(q) {
   if (payStatuses.length) { where.push('o.pay_status IN (?)'); params.push(payStatuses); }
   const channels = toArray(q.channel);
   if (channels.length) { where.push('o.channel IN (?)'); params.push(channels); }
+  const payChannels = toArray(q.payChannel);
+  if (payChannels.length) { where.push('o.pay_channel IN (?)'); params.push(payChannels); }
   if (q.productId) { where.push('o.product_id = ?'); params.push(toInt(q.productId)); }
   if (q.skuId) { where.push('o.sku_id = ?'); params.push(toInt(q.skuId)); }
   if (q.startTime) { where.push('o.created_at >= ?'); params.push(q.startTime); }
@@ -60,15 +62,18 @@ router.get('/export', wrap(async (req, res) => {
     params
   );
   await sendExcel(res, `订单导出-${dayjs().format('YYYYMMDD-HHmmss')}.xlsx`,
-    ['订单号', '用户ID', '用户昵称', '手机号', '渠道', '订单项', '所属景区', '原价(元)', '实付(元)', '支付方式', '支付状态', '履约状态', '关闭原因', '下单时间', '支付时间'],
+    ['订单号', '用户ID', '用户昵称', '手机号', '渠道', '支付渠道', '订单项', '所属景区', '原价(元)', '实付(元)', '支付方式', '平台交易单号', '平台商品ID', '支付状态', '履约状态', '关闭原因', '下单时间', '支付时间'],
     list.map(o => [
       o.order_no, o.user_id, o.user_nickname, o.user_phone,
       USER_CHANNEL_LABELS[o.channel] || o.channel,
+      o.pay_channel ? (PAY_CHANNEL_LABELS[o.pay_channel] || o.pay_channel) : '',
       o.sku_name,
       o.scenic_area_name || (o.product_id ? '全国通用' : '-'),
       (o.original_price / 100).toFixed(2),
       (o.pay_amount / 100).toFixed(2),
       PAY_METHOD_LABELS[o.pay_method] || o.pay_method || '',
+      o.platform_trade_no || '',
+      o.platform_product_id || '',
       o.close_type ? (o.close_type === 'TIMEOUT' ? '已关闭(超时)' : '已关闭') : PAY_STATUS_LABELS[o.pay_status] || o.pay_status,
       FULFILL_STATUS_LABELS[o.fulfill_status] || o.fulfill_status,
       o.close_type ? `${CLOSE_TYPE_LABELS[o.close_type] || o.close_type}${o.cancel_reason ? `：${o.cancel_reason}` : ''}` : '',

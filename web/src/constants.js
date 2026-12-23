@@ -99,7 +99,21 @@ export const PAY_STATUS_TAG = { UNPAID: 'warning', PAID: 'success', PAY_FAILED: 
 
 export const FULFILL_STATUS_LABELS = { NONE: '-', WAIT_ACTIVATE: '待开卡', ACTIVATED: '已开卡', EXCHANGED: '已兑换' };
 export const CLOSE_TYPE_LABELS = { USER_CANCEL: '用户取消', ADMIN_CANCEL: '后台取消', TIMEOUT: '超时关闭' };
-export const PAY_METHOD_LABELS = { WECHAT: '微信支付', REDEEM_CODE: '兑换码' };
+export const PAY_METHOD_LABELS = { WECHAT: '微信支付', REDEEM_CODE: '兑换码', APPLE_IAP: '苹果内购', ALIPAY: '支付宝支付', GOOGLE_PLAY: 'Google Play', HUAWEI_IAP: '华为内支付' };
+
+// 支付渠道（orders.pay_channel / 支付设置）
+export const PAY_CHANNEL_OPTIONS = [
+  { value: 'WECHAT_PAY', label: '微信支付' },
+  { value: 'WECHAT_VIRTUAL', label: '微信虚拟支付' },
+  { value: 'APPLE_IAP', label: '苹果支付' },
+  { value: 'ALIPAY', label: '支付宝支付' },
+  { value: 'GOOGLE_PLAY', label: 'Google Play 支付' },
+  { value: 'HUAWEI_IAP', label: '华为内支付' },
+];
+export const PAY_CHANNEL_LABELS = {
+  WECHAT_PAY: '微信支付', WECHAT_VIRTUAL: '微信虚拟支付', APPLE_IAP: '苹果支付',
+  ALIPAY: '支付宝支付', GOOGLE_PLAY: 'Google Play 支付', HUAWEI_IAP: '华为内支付',
+};
 
 export const USER_CHANNEL_OPTIONS = [
   { value: 'MINI_PROGRAM', label: '小程序' },
@@ -138,13 +152,16 @@ export const LOG_MODULE_OPTIONS = [
   { value: 'recommend', label: '推荐管理' },
   { value: 'content', label: '内容位管理' },
   { value: 'order', label: '订单管理' },
+  { value: 'payment', label: '支付设置' },
+  { value: 'virtual_item', label: '虚拟商品' },
+  { value: 'settle', label: '对账结算' },
   { value: 'user', label: '用户管理' },
   { value: 'system', label: '权限管理' },
   { value: 'auth', label: '登录' },
 ];
 export const LOG_MODULE_LABELS = {
   scenic: '景区管理', product: '商品管理', pricing: '定价管理', redeem: '兑换码管理',
-  recommend: '推荐管理', content: '内容位管理', order: '订单管理', user: '用户管理',
+  recommend: '推荐管理', content: '内容位管理', order: '订单管理', payment: '支付设置', virtual_item: '虚拟商品', settle: '对账结算', user: '用户管理',
   system: '权限管理', auth: '登录', settings: '系统设置',
 };
 
@@ -170,3 +187,28 @@ export const REGION_SCOPE_OPTIONS = [
 ];
 
 export const PAGE_SIZE = 20;
+
+// 虚拟商品同步状态（sku_pay_item.sync_status）
+export const VIRTUAL_SYNC_STATUS_OPTIONS = [
+  { value: 'UNSET', label: '待定价' },
+  { value: 'PENDING', label: '同步中' },
+  { value: 'EFFECTIVE', label: '已生效' },
+  { value: 'FAILED', label: '同步失败' },
+];
+export const VIRTUAL_SYNC_STATUS_LABELS = { UNSET: '待定价', PENDING: '同步中', EFFECTIVE: '已生效', FAILED: '同步失败' };
+export const VIRTUAL_SYNC_STATUS_TAG = { UNSET: 'info', PENDING: 'warning', EFFECTIVE: 'success', FAILED: 'danger' };
+
+// 对账结算
+export const SETTLE_STATUS_OPTIONS = [
+  { value: 'CLEAN', label: '已对账' },
+  { value: 'DIFF', label: '有差异' },
+];
+export const SETTLE_STATUS_LABELS = { CLEAN: '已对账', DIFF: '有差异' };
+export const SETTLE_STATUS_TAG = { CLEAN: 'success', DIFF: 'danger' };
+export const SETTLE_DIFF_OPTIONS = [
+  { value: 'MATCH', label: '平账' },
+  { value: 'AMOUNT_DIFF', label: '金额不一致' },
+  { value: 'NO_ORDER', label: '有账无单' },
+];
+export const SETTLE_DIFF_LABELS = { MATCH: '平账', AMOUNT_DIFF: '金额不一致', NO_ORDER: '有账无单' };
+export const SETTLE_DIFF_TAG = { MATCH: 'success', AMOUNT_DIFF: 'warning', NO_ORDER: 'danger' };

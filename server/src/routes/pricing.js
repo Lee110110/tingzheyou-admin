@@ -4,9 +4,21 @@ const { wrap, ok, parsePage, like, HttpError, toInt } = require('../utils/helper
 const { authRequired, permRequired } = require('../middleware/auth');
 const opLog = require('../services/opLog');
 const pricing = require('../services/pricing');
+const virtualItemSync = require('../services/virtualItemSync');
 const { PLAN_CHANNELS, PLAN_AUDIENCES } = require('../utils/constants');
 
 router.use(authRequired, permRequired('pricing'));
+
+// 定价方案变动后：按「小程序 + 全部用户」口径的命中价自动同步虚拟商品售价并触发同步（失败不影响方案保存）
+async function syncVirtualPrices(skuIds, username) {
+  const ids = [...new Set((skuIds || []).map(x => toInt(x)).filter(Boolean))];
+  if (!ids.length) return;
+  try {
+    await virtualItemSync.syncPricesFromPricing(ids, username);
+  } catch (e) {
+    console.error('[pricing] 自动同步虚拟商品售价失败', e.message);
+  }
+}
 
 async function attachItems(plans) {
   if (!plans.length) return plans;
@@ -174,6 +186,7 @@ router.post('/', wrap(async (req, res) => {
   const plan = (await attachItems([await queryOne('SELECT * FROM price_plan WHERE id = ?', [planId])]))[0];
   const warnings = await buildWarnings(data.items, planId);
   await opLog.record({ req, module: 'pricing', action: '创建定价方案（默认停用）', target: data.name, after: plan });
+  await syncVirtualPrices(data.items.map(i => i.skuId), req.adminUser.username);
   ok(res, { plan, warnings });
 }));
 
@@ -194,6 +207,7 @@ router.put('/:id', wrap(async (req, res) => {
   const after = (await attachItems([await queryOne('SELECT * FROM price_plan WHERE id = ?', [req.params.id])]))[0];
   const warnings = await buildWarnings(data.items, Number(req.params.id));
   await opLog.record({ req, module: 'pricing', action: '编辑定价方案', target: data.name, before, after });
+  await syncVirtualPrices([...before.items.map(i => i.skuId), ...data.items.map(i => i.skuId)], req.adminUser.username);
   ok(res, { plan: after, warnings });
 }));
 
@@ -208,17 +222,21 @@ router.put('/:id/status', wrap(async (req, res) => {
     req, module: 'pricing', action: status === 'ENABLED' ? '启用定价方案' : '停用定价方案',
     target: plan.name, before: { status: plan.status }, after: { status },
   });
+  const boundSkus = await query('SELECT sku_id FROM price_plan_sku WHERE plan_id = ?', [req.params.id]);
+  await syncVirtualPrices(boundSkus.map(b => b.sku_id), req.adminUser.username);
   ok(res, { status });
 }));
 
 router.delete('/:id', wrap(async (req, res) => {
   const plan = await queryOne('SELECT * FROM price_plan WHERE id = ?', [req.params.id]);
   if (!plan) throw new HttpError('方案不存在', 404);
+  const boundSkus = await query('SELECT sku_id FROM price_plan_sku WHERE plan_id = ?', [req.params.id]);
   await withTransaction(async conn => {
     await conn.query('DELETE FROM price_plan_sku WHERE plan_id = ?', [req.params.id]);
     await conn.query('DELETE FROM price_plan WHERE id = ?', [req.params.id]);
   });
   await opLog.record({ req, module: 'pricing', action: '删除定价方案', target: plan.name, before: plan });
+  await syncVirtualPrices(boundSkus.map(b => b.sku_id), req.adminUser.username);
   ok(res);
 }));
 

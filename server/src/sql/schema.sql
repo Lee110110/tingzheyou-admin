@@ -264,6 +264,7 @@ CREATE TABLE IF NOT EXISTS orders (
   user_id INT UNSIGNED NOT NULL,
   type VARCHAR(20) NOT NULL COMMENT 'MEMBER_CARD 会员卡购买（仅此一种；历史数据可能存在 PHYSICAL/REDEEM）',
   channel VARCHAR(20) NOT NULL DEFAULT 'MINI_PROGRAM',
+  pay_channel VARCHAR(30) NULL COMMENT '支付渠道：WECHAT_PAY/WECHAT_VIRTUAL/APPLE_IAP/ALIPAY/GOOGLE_PLAY/HUAWEI_IAP（历史非兑换码订单为 WECHAT_PAY）',
   product_id INT UNSIGNED NULL,
   sku_id INT UNSIGNED NULL,
   sku_name VARCHAR(100) NOT NULL DEFAULT '' COMMENT '订单项快照',
@@ -272,7 +273,9 @@ CREATE TABLE IF NOT EXISTS orders (
   pay_amount INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '实付（分）',
   pay_status VARCHAR(20) NOT NULL DEFAULT 'UNPAID' COMMENT 'UNPAID/PAID/PAY_FAILED/REFUNDED/PART_REFUNDED',
   fulfill_status VARCHAR(20) NOT NULL DEFAULT 'NONE' COMMENT 'NONE/WAIT_ACTIVATE/ACTIVATED/EXCHANGED',
-  pay_method VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'WECHAT/REDEEM_CODE',
+  pay_method VARCHAR(20) NOT NULL DEFAULT '' COMMENT '实际支付方式：WECHAT/REDEEM_CODE/APPLE_IAP/ALIPAY/GOOGLE_PLAY/HUAWEI_IAP',
+  platform_product_id VARCHAR(100) NULL COMMENT '平台商品ID快照（如微信虚拟支付道具ID）',
+  platform_trade_no VARCHAR(100) NULL COMMENT '平台交易单号（对账/退款凭据）',
   paid_at DATETIME NULL,
   close_type VARCHAR(20) NULL COMMENT 'USER_CANCEL/ADMIN_CANCEL/TIMEOUT',
   cancel_reason VARCHAR(200) NOT NULL DEFAULT '',
@@ -281,7 +284,10 @@ CREATE TABLE IF NOT EXISTS orders (
   KEY idx_user (user_id),
   KEY idx_pay (pay_status),
   KEY idx_type (type),
-  KEY idx_created (created_at)
+  KEY idx_created (created_at),
+  KEY idx_pay_channel (pay_channel),
+  KEY idx_trade_no (platform_trade_no),
+  KEY idx_channel_paid (pay_channel, paid_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单';
 
 CREATE TABLE IF NOT EXISTS order_refund (
@@ -293,6 +299,94 @@ CREATE TABLE IF NOT EXISTS order_refund (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_order (order_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='退款记录';
+
+-- ---------- 支付设置 ----------
+
+CREATE TABLE IF NOT EXISTS pay_channel_config (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  pay_channel VARCHAR(30) NOT NULL COMMENT '支付渠道：WECHAT_PAY/WECHAT_VIRTUAL/APPLE_IAP/ALIPAY/GOOGLE_PLAY/HUAWEI_IAP',
+  pay_method VARCHAR(30) NOT NULL COMMENT '实际支付方式：WECHAT/APPLE_IAP/ALIPAY/GOOGLE_PLAY/HUAWEI_IAP',
+  terminal VARCHAR(20) NOT NULL COMMENT '适用终端：MINI_PROGRAM/IOS/ANDROID/HARMONY/H5',
+  terminal_desc VARCHAR(100) NOT NULL DEFAULT '' COMMENT '适用终端展示文案（如：安卓及其他支持终端 / iOS）',
+  platform_status TINYINT NOT NULL DEFAULT 0 COMMENT '平台开通状态：1已开通 0未开通（运营手动标记）',
+  business_enabled TINYINT NOT NULL DEFAULT 0 COMMENT '业务启停：1启用 0停用（关闭后停止新下单，已支付订单继续履约退款）',
+  sort INT NOT NULL DEFAULT 0,
+  updated_by VARCHAR(50) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_channel_method_terminal (pay_channel, pay_method, terminal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='支付渠道配置（支付渠道 × 支付方式 × 适用终端）';
+
+-- ---------- 虚拟商品（SKU ↔ 平台商品映射） ----------
+
+CREATE TABLE IF NOT EXISTS sku_pay_item (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  sku_id INT UNSIGNED NOT NULL,
+  pay_channel VARCHAR(30) NOT NULL DEFAULT 'WECHAT_VIRTUAL' COMMENT '支付渠道：本期 WECHAT_VIRTUAL（预留 APPLE_IAP/GOOGLE_PLAY 等）',
+  platform_product_id VARCHAR(100) NULL COMMENT '平台已生效商品ID（如微信虚拟支付道具ID）',
+  price INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '已生效售价（分）',
+  currency VARCHAR(10) NOT NULL DEFAULT 'CNY' COMMENT '币种（预留）',
+  enabled TINYINT NOT NULL DEFAULT 1 COMMENT '上下架：1启用 0停用',
+  sync_status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'UNSET待定价/PENDING同步中/EFFECTIVE已生效/FAILED同步失败',
+  pending_product_id VARCHAR(100) NULL COMMENT '新建/调价中的新道具ID（生效后切换为 platform_product_id）',
+  pending_price INT UNSIGNED NULL COMMENT '同步中的新售价（分）',
+  sync_error VARCHAR(500) NULL COMMENT '同步失败原因',
+  sync_started_at DATETIME NULL COMMENT '本次同步开始时间（轮询同步结果的判断依据）',
+  updated_by VARCHAR(50) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_sku_channel (sku_id, pay_channel),
+  KEY idx_sync_status (sync_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='SKU ↔ 平台虚拟商品映射';
+
+CREATE TABLE IF NOT EXISTS sku_pay_item_history (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  sku_id INT UNSIGNED NOT NULL,
+  pay_channel VARCHAR(30) NOT NULL,
+  platform_product_id VARCHAR(100) NOT NULL COMMENT '被替换的旧道具ID',
+  price INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '旧道具售价（分）',
+  new_product_id VARCHAR(100) NULL COMMENT '替换后的新道具ID',
+  replaced_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_sku (sku_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台虚拟商品旧道具ID映射（调价切换历史）';
+
+-- ---------- 对账结算 ----------
+
+CREATE TABLE IF NOT EXISTS settle_batch (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  pay_channel VARCHAR(30) NOT NULL COMMENT '支付渠道（按订单实际支付渠道对账）',
+  bill_date DATE NOT NULL COMMENT '账期日期',
+  file_name VARCHAR(200) NOT NULL DEFAULT '' COMMENT '导入文件名',
+  total_lines INT NOT NULL DEFAULT 0 COMMENT '账单笔数',
+  total_amount INT NOT NULL DEFAULT 0 COMMENT '账单成交总额（分）',
+  total_fee INT NOT NULL DEFAULT 0 COMMENT '手续费合计（分）',
+  total_net INT NOT NULL DEFAULT 0 COMMENT '实收合计（分）',
+  matched_count INT NOT NULL DEFAULT 0 COMMENT '平账笔数',
+  diff_count INT NOT NULL DEFAULT 0 COMMENT '差异笔数（金额不一致 + 有账无单）',
+  missing_count INT NOT NULL DEFAULT 0 COMMENT '有单无账笔数（系统已支付订单但账单无记录）',
+  status VARCHAR(20) NOT NULL DEFAULT 'CLEAN' COMMENT 'CLEAN已对账 / DIFF有差异',
+  created_by VARCHAR(50) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_channel_date (pay_channel, bill_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='对账批次（渠道 × 账期）';
+
+CREATE TABLE IF NOT EXISTS settle_bill_line (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  batch_id INT UNSIGNED NOT NULL,
+  trade_no VARCHAR(100) NOT NULL COMMENT '平台交易单号',
+  amount INT NOT NULL DEFAULT 0 COMMENT '成交金额（分）',
+  fee INT NOT NULL DEFAULT 0 COMMENT '手续费（分）',
+  net_amount INT NOT NULL DEFAULT 0 COMMENT '实收金额（分）',
+  diff_type VARCHAR(20) NOT NULL DEFAULT 'MATCH' COMMENT 'MATCH平账 / AMOUNT_DIFF金额不一致 / NO_ORDER有账无单',
+  order_id BIGINT UNSIGNED NULL COMMENT '匹配到的系统订单ID',
+  order_pay_amount INT NULL COMMENT '匹配到的系统订单实付金额（分）',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_batch (batch_id),
+  KEY idx_trade_no (trade_no),
+  KEY idx_batch_trade (batch_id, trade_no),
+  KEY idx_batch_diff (batch_id, diff_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='对账账单行';
 
 -- ---------- 推荐管理 ----------
 

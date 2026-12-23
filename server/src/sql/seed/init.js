@@ -58,6 +58,9 @@ async function main() {
     [9, 8, '角色管理', '/system/role', 'Avatar', 1, 'system'],
     [10, 8, '成员管理', '/system/account', 'UserFilled', 2, 'system'],
     [11, 0, '日志管理', '/log', 'Notebook', 9, 'log'],
+    [13, 0, '支付设置', '/payment', 'Wallet', 11, 'payment'],
+    [14, 0, '虚拟商品', '/virtual-item', 'ShoppingBag', 12, 'virtual_item'],
+    [15, 0, '对账结算', '/settle', 'Money', 13, 'settle'],
   ];
   await conn.query('DELETE FROM menu');
   for (const m of menus) {
@@ -81,7 +84,7 @@ async function main() {
   for (let i = 1; i <= menus.length; i++) {
     await conn.query('INSERT IGNORE INTO role_menu (role_id, menu_id) VALUES (1, ?)', [i]);
   }
-  await conn.query('INSERT IGNORE INTO role_menu (role_id, menu_id) VALUES (2,1),(2,2),(2,3),(2,4),(2,6)');
+  await conn.query('INSERT IGNORE INTO role_menu (role_id, menu_id) VALUES (2,1),(2,2),(2,3),(2,4),(2,6),(2,13),(2,14),(2,15)');
 
   // 5. 初始管理员
   const [admins] = await conn.query('SELECT COUNT(*) AS c FROM admin_user');
@@ -98,6 +101,10 @@ async function main() {
   // 6. 系统配置
   await conn.query(
     "INSERT INTO sys_config (config_key, config_value, remark) VALUES ('pay_expire_minutes', '30', '待支付订单超时自动关闭（分钟）'), ('max_cumulative_months', '36', '时长卡同范围累计有效期上限（月），C 端重复购买校验用，见需求文档 7.11') ON DUPLICATE KEY UPDATE remark = VALUES(remark)"
+  );
+  // 支付渠道预置配置（本期：小程序虚拟支付的两个入口；幂等）
+  await conn.query(
+    "INSERT IGNORE INTO pay_channel_config (pay_channel, pay_method, terminal, terminal_desc, platform_status, business_enabled, sort) VALUES ('WECHAT_VIRTUAL','WECHAT','MINI_PROGRAM','安卓及其他支持终端',0,0,1), ('WECHAT_VIRTUAL','APPLE_IAP','MINI_PROGRAM','iOS',0,0,2)"
   );
 
   await conn.end();

@@ -11,6 +11,9 @@
         <el-select v-model="query.channel" multiple collapse-tags placeholder="渠道" clearable style="width: 150px">
           <el-option v-for="o in USER_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
+        <el-select v-model="query.payChannel" multiple collapse-tags placeholder="支付渠道" clearable style="width: 150px">
+          <el-option v-for="o in PAY_CHANNEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
+        </el-select>
         <el-select v-model="query.productId" placeholder="商品" clearable filterable style="width: 180px" @change="onProductChange">
           <el-option v-for="p in productOptions" :key="p.id" :value="p.id" :label="p.name" />
         </el-select>
@@ -81,6 +84,11 @@
         <el-table-column label="渠道" width="90">
           <template #default="{ row }">{{ USER_CHANNEL_LABELS[row.channel] || row.channel }}</template>
         </el-table-column>
+        <el-table-column label="支付渠道" width="120">
+          <template #default="{ row }">
+            {{ row.pay_channel ? (PAY_CHANNEL_LABELS[row.pay_channel] || row.pay_channel) : '-' }}
+          </template>
+        </el-table-column>
         <el-table-column prop="created_at" label="下单时间" width="160" />
         <el-table-column label="操作" width="80" fixed="right">
           <template #default="{ row }">
@@ -107,7 +115,8 @@ import { useRouter } from 'vue-router';
 import { orderApi, productApi } from '../../api';
 import {
   PAY_STATUS_OPTIONS, PAY_STATUS_LABELS, PAY_STATUS_TAG,
-  FULFILL_STATUS_LABELS, CLOSE_TYPE_LABELS, PAY_METHOD_LABELS, USER_CHANNEL_OPTIONS, USER_CHANNEL_LABELS, PAGE_SIZE,
+  FULFILL_STATUS_LABELS, CLOSE_TYPE_LABELS, PAY_METHOD_LABELS,
+  PAY_CHANNEL_OPTIONS, PAY_CHANNEL_LABELS, USER_CHANNEL_OPTIONS, USER_CHANNEL_LABELS, PAGE_SIZE,
 } from '../../constants';
 
 const router = useRouter();
@@ -117,7 +126,7 @@ const list = ref([]);
 const total = ref(0);
 const page = ref(1);
 const query = reactive({
-  orderNo: '', userId: '', phone: '', payStatus: [], channel: [], productId: '', skuId: '', range: null,
+  orderNo: '', userId: '', phone: '', payStatus: [], channel: [], payChannel: [], productId: '', skuId: '', range: null,
 });
 const productOptions = ref([]);
 const skuOptions = ref([]);
@@ -132,6 +141,7 @@ function buildParams() {
     page: page.value, pageSize: PAGE_SIZE,
     orderNo: query.orderNo || '', userId: query.userId || '', phone: query.phone || '',
     payStatus: query.payStatus.length ? query.payStatus : '', channel: query.channel.length ? query.channel : '',
+    payChannel: query.payChannel.length ? query.payChannel : '',
     productId: query.productId || '', skuId: query.skuId || '',
     startTime: (query.range && query.range[0]) || '', endTime: (query.range && query.range[1]) || '',
   };
@@ -159,6 +169,7 @@ function reset() {
   query.phone = '';
   query.payStatus = [];
   query.channel = [];
+  query.payChannel = [];
   query.productId = '';
   query.skuId = '';
   query.range = null;

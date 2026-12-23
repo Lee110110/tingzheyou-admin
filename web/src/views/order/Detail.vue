@@ -7,9 +7,10 @@
         <div style="flex: 1" />
         <el-button v-if="order.pay_status === 'UNPAID' && !order.close_type" type="warning" @click="cancelOrder">取消订单</el-button>
         <el-button
-          v-if="['PAID', 'PART_REFUNDED'].includes(order.pay_status) && !order.close_type"
+          v-if="['PAID', 'PART_REFUNDED'].includes(order.pay_status) && !order.close_type && !isAppleIapOrder"
           type="danger" @click="openRefund"
         >退款</el-button>
+        <span v-if="isAppleIapOrder" class="dim">Apple 内购订单由用户向 Apple 申请退款，后台不提供主动退款</span>
       </div>
 
       <el-descriptions :column="3" border>
@@ -19,13 +20,16 @@
           <span v-if="order.user_phone" class="dim">（{{ order.user_phone }}）</span>
         </el-descriptions-item>
         <el-descriptions-item label="渠道">{{ USER_CHANNEL_LABELS[order.channel] || order.channel }}</el-descriptions-item>
+        <el-descriptions-item label="支付渠道">{{ order.pay_channel ? (PAY_CHANNEL_LABELS[order.pay_channel] || order.pay_channel) : '-' }}</el-descriptions-item>
         <el-descriptions-item label="订单项">{{ order.sku_name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="所属景区">{{ order.scenic_area_name || (order.product_id ? '全国通用' : '-') }}</el-descriptions-item>
         <el-descriptions-item label="原价">¥{{ (order.original_price / 100).toFixed(2) }}</el-descriptions-item>
         <el-descriptions-item label="实付">
           <span class="money">¥{{ (order.pay_amount / 100).toFixed(2) }}</span>
         </el-descriptions-item>
-        <el-descriptions-item label="支付方式">{{ order.pay_method === 'REDEEM_CODE' ? '兑换码' : order.pay_method || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="支付方式">{{ order.pay_method ? (PAY_METHOD_LABELS[order.pay_method] || order.pay_method) : '-' }}</el-descriptions-item>
+        <el-descriptions-item label="平台交易单号">{{ order.platform_trade_no || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="平台商品ID">{{ order.platform_product_id || '-' }}</el-descriptions-item>
         <el-descriptions-item label="支付状态">
           <template v-if="order.close_type">
             <el-tag type="info">已关闭（{{ CLOSE_TYPE_LABELS[order.close_type] || order.close_type }}）</el-tag>
@@ -101,7 +105,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { orderApi } from '../../api';
 import {
   PAY_STATUS_LABELS, PAY_STATUS_TAG, FULFILL_STATUS_LABELS,
-  CLOSE_TYPE_LABELS, USER_CHANNEL_LABELS,
+  CLOSE_TYPE_LABELS, USER_CHANNEL_LABELS, PAY_CHANNEL_LABELS, PAY_METHOD_LABELS,
 } from '../../constants';
 
 const route = useRoute();
@@ -109,6 +113,8 @@ const router = useRouter();
 const orderId = route.params.id;
 const order = ref(null);
 const refunds = ref([]);
+// Apple 内购订单（含独立 iOS App 的 Apple IAP 与微信虚拟支付里的 Apple 内购）：由用户向 Apple 申请退款
+const isAppleIapOrder = computed(() => !!order.value && (order.value.pay_channel === 'APPLE_IAP' || order.value.pay_method === 'APPLE_IAP'));
 
 const refundVisible = ref(false);
 const refunding = ref(false);

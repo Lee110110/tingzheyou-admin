@@ -17,6 +17,9 @@ const recommendRoutes = require('./routes/recommend');
 const contentRoutes = require('./routes/content');
 const logRoutes = require('./routes/log');
 const systemRoutes = require('./routes/system');
+const paymentRoutes = require('./routes/payment');
+const virtualItemRoutes = require('./routes/virtualItem');
+const settleRoutes = require('./routes/settle');
 
 const app = express();
 app.use(cors());
@@ -46,6 +49,9 @@ api.use('/recommend', recommendRoutes);
 api.use('/content', contentRoutes);
 api.use('/log', logRoutes);
 api.use('/system', systemRoutes);
+api.use('/payment', paymentRoutes);
+api.use('/virtual-item', virtualItemRoutes);
+api.use('/settle', settleRoutes);
 app.use('/api/v1', api);
 
 app.use(notFoundHandler);

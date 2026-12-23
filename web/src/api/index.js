@@ -85,6 +85,28 @@ export const orderApi = {
   export: params => download('/order/export', params),
 };
 
+export const paymentApi = {
+  configs: () => get('/payment/configs'),
+  updateConfig: (id, data) => put(`/payment/configs/${id}`, data),
+};
+
+export const virtualItemApi = {
+  list: params => get('/virtual-item/list', params),
+  save: (skuId, data) => put(`/virtual-item/${skuId}`, data),
+  resync: skuId => post(`/virtual-item/${skuId}/resync`),
+  history: skuId => get(`/virtual-item/${skuId}/history`),
+};
+
+export const settleApi = {
+  list: params => get('/settle/list', params),
+  summary: params => get('/settle/summary', params),
+  detail: id => get(`/settle/${id}`),
+  lines: (id, params) => get(`/settle/${id}/lines`, params),
+  missing: id => get(`/settle/${id}/missing`),
+  import: formData => post('/settle/import', formData),
+  remove: id => del(`/settle/${id}`),
+};
+
 export const userApi = {
   list: params => get('/user/list', params),
   detail: id => get(`/user/${id}`),
