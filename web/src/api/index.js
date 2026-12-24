@@ -42,6 +42,13 @@ export const scenicApi = {
   routeDetail: routeId => get(`/scenic/route/${routeId}`),
   updateRoute: (routeId, data) => put(`/scenic/route/${routeId}`, data),
   removeRoute: routeId => del(`/scenic/route/${routeId}`),
+  // 多语言内容（景区 / 景点翻译）
+  areaTranslations: areaId => get(`/scenic/${areaId}/translations`),
+  saveAreaTranslation: (areaId, locale, data) => put(`/scenic/${areaId}/translations/${locale}`, data),
+  deleteAreaTranslation: (areaId, locale) => del(`/scenic/${areaId}/translations/${locale}`),
+  spotTranslations: spotId => get(`/scenic/spots/${spotId}/translations`),
+  saveSpotTranslation: (spotId, locale, data) => put(`/scenic/spots/${spotId}/translations/${locale}`, data),
+  deleteSpotTranslation: (spotId, locale) => del(`/scenic/spots/${spotId}/translations/${locale}`),
 };
 
 export const productApi = {

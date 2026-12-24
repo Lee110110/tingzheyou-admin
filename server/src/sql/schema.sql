@@ -115,6 +115,40 @@ CREATE TABLE IF NOT EXISTS scenic_spot (
   KEY idx_area (scenic_area_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='景点';
 
+-- ---------- 多语言内容（景区 / 景点翻译；中文为主表源数据，同一对象跨语言共用同一 id） ----------
+
+CREATE TABLE IF NOT EXISTS area_translations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  scenic_area_id INT UNSIGNED NOT NULL,
+  locale VARCHAR(10) NOT NULL COMMENT '语言：en / ru（字典可扩展；中文为主表源数据）',
+  name VARCHAR(100) NOT NULL DEFAULT '' COMMENT '景区名称（该语言）',
+  country VARCHAR(100) NOT NULL DEFAULT '' COMMENT '国家（该语言）',
+  province_code VARCHAR(20) NOT NULL DEFAULT '' COMMENT '省 code（与主表省市一致，下拉选择）',
+  city_code VARCHAR(20) NOT NULL DEFAULT '' COMMENT '市 code（与主表省市一致，下拉选择）',
+  open_time VARCHAR(100) NOT NULL DEFAULT '' COMMENT '开门时间（该语言）',
+  address VARCHAR(200) NOT NULL DEFAULT '' COMMENT '景区地点（该语言）',
+  description TEXT NULL COMMENT '景区描述（该语言）',
+  broadcast_audio VARCHAR(500) NOT NULL DEFAULT '' COMMENT '播报内容音频（该语言）',
+  updated_by VARCHAR(50) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_area_locale (scenic_area_id, locale)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='景区多语言内容';
+
+CREATE TABLE IF NOT EXISTS spot_translations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  scenic_spot_id INT UNSIGNED NOT NULL,
+  locale VARCHAR(10) NOT NULL COMMENT '语言：en / ru（字典可扩展；中文为主表源数据）',
+  name VARCHAR(100) NOT NULL DEFAULT '' COMMENT '景点名称（该语言）',
+  description TEXT NULL COMMENT '景点描述（该语言）',
+  narration TEXT NULL COMMENT '讲解词（该语言）',
+  audio VARCHAR(500) NOT NULL DEFAULT '' COMMENT '讲解音频（该语言）',
+  updated_by VARCHAR(50) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_spot_locale (scenic_spot_id, locale)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='景点多语言内容';
+
 -- ---------- 商品 ----------
 
 -- 商品仅承载基础对外展示信息；卡类型/有效期/库存/权益范围等履约配置在 SKU 维度

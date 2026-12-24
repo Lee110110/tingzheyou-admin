@@ -26,6 +26,14 @@
           </template>
         </el-table-column>
         <el-table-column prop="description" label="景点描述" min-width="200" show-overflow-tooltip />
+        <el-table-column label="翻译" width="110">
+          <template #default="{ row }">
+            <el-tag
+              v-for="l in CONTENT_LOCALES" :key="l.code" size="small" style="margin-right: 4px"
+              :type="hasLocale(row.locales, l.code) ? 'success' : 'info'"
+            >{{ l.short }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="试听" width="70" align="center">
           <template #default="{ row }">
             <el-tag v-if="row.is_audition" type="success" size="small">试听</el-tag>
@@ -60,7 +68,12 @@
     </el-card>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑景点' : '新增景点'" width="620px">
-      <el-form label-width="90px">
+      <el-radio-group v-model="dialogLocale" style="margin-bottom: 14px">
+        <el-radio-button value="zh">中文(源)</el-radio-button>
+        <el-radio-button v-for="l in CONTENT_LOCALES" :key="l.code" :value="l.code">{{ l.label }}</el-radio-button>
+      </el-radio-group>
+
+      <el-form v-if="dialogLocale === 'zh'" label-width="90px">
         <el-form-item label="景点名称" required>
           <el-input v-model="form.name" placeholder="请输入景点名称" />
         </el-form-item>
@@ -84,19 +97,46 @@
           <el-checkbox v-model="form.isMustListen">设为必听</el-checkbox>
         </el-form-item>
       </el-form>
+
+      <el-form v-else label-width="130px">
+        <el-alert v-if="!form.id" type="info" :closable="false" show-icon title="请先保存景点（中文）后再添加该语言翻译" />
+        <template v-else>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 名称`" required>
+            <el-input v-model="transForm.name" :placeholder="`请输入 ${localeLabel(dialogLocale)} 景点名称`" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 描述`">
+            <el-input v-model="transForm.description" type="textarea" :rows="2" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 讲解词`">
+            <el-input v-model="transForm.narration" type="textarea" :rows="4" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 讲解音频`">
+            <AudioUpload v-model="transForm.audio" hint="50MB 内" />
+          </el-form-item>
+          <div class="trans-actions">
+            <el-button type="primary" :loading="transSaving" @click="saveTranslation">保存该语言</el-button>
+            <el-button v-if="transExists" type="danger" plain @click="removeTranslation">删除该语言</el-button>
+          </div>
+        </template>
+      </el-form>
+
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <template v-if="dialogLocale === 'zh'">
+          <el-button @click="dialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        </template>
+        <el-button v-else @click="dialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { scenicApi } from '../../api';
+import { CONTENT_LOCALES } from '../../constants';
 import ImageUpload from '../../components/ImageUpload.vue';
 import AudioUpload from '../../components/AudioUpload.vue';
 import FenceEditor from '../../components/FenceEditor.vue';
@@ -112,6 +152,76 @@ const list = ref([]);
 const dialogVisible = ref(false);
 const saving = ref(false);
 const form = reactive({ id: null, name: '', description: '', narration: '', image: '', audio: '', fence: null, isAudition: false, isMustListen: false });
+
+// ---------- 多语言内容（景点翻译 en / ru；中文为主表源数据） ----------
+const dialogLocale = ref('zh');
+const translations = ref({}); // locale -> 翻译行
+const transForm = reactive({ name: '', description: '', narration: '', audio: '' });
+const transExists = ref(false);
+const transSaving = ref(false);
+
+const localeLabel = code => (CONTENT_LOCALES.find(l => l.code === code) || {}).label || code;
+const hasLocale = (locales, code) => String(locales || '').split(',').includes(code);
+
+watch(dialogLocale, loc => {
+  if (loc === 'zh') return;
+  const t = translations.value[loc];
+  transForm.name = t ? t.name : '';
+  transForm.description = t ? (t.description || '') : '';
+  transForm.narration = t ? (t.narration || '') : '';
+  transForm.audio = t ? (t.audio || '') : '';
+  transExists.value = !!t;
+});
+
+async function loadTranslations() {
+  if (!form.id) { translations.value = {}; return; }
+  const rows = await scenicApi.spotTranslations(form.id);
+  const map = {};
+  (rows || []).forEach(r => { map[r.locale] = r; });
+  translations.value = map;
+  if (dialogLocale.value !== 'zh') {
+    const t = map[dialogLocale.value];
+    transForm.name = t ? t.name : '';
+    transForm.description = t ? (t.description || '') : '';
+    transForm.narration = t ? (t.narration || '') : '';
+    transForm.audio = t ? (t.audio || '') : '';
+    transExists.value = !!t;
+  }
+}
+
+async function saveTranslation() {
+  if (!form.id) return;
+  if (!String(transForm.name || '').trim()) {
+    return ElMessage.warning(`请输入 ${localeLabel(dialogLocale.value)} 景点名称`);
+  }
+  transSaving.value = true;
+  try {
+    await scenicApi.saveSpotTranslation(form.id, dialogLocale.value, {
+      name: String(transForm.name).trim(),
+      description: transForm.description || '',
+      narration: transForm.narration || '',
+      audio: transForm.audio || '',
+    });
+    ElMessage.success('已保存');
+    await loadTranslations();
+    load();
+  } finally {
+    transSaving.value = false;
+  }
+}
+
+async function removeTranslation() {
+  if (!form.id) return;
+  try {
+    await ElMessageBox.confirm(
+      `确定删除该景点的 ${localeLabel(dialogLocale.value)} 翻译内容？`, '删除确认', { type: 'warning' }
+    );
+  } catch (e) { return; }
+  await scenicApi.deleteSpotTranslation(form.id, dialogLocale.value);
+  ElMessage.success('已删除');
+  await loadTranslations();
+  load();
+}
 
 onMounted(async () => {
   const area = await scenicApi.area(areaId);
@@ -130,6 +240,13 @@ async function load() {
 }
 
 function openDialog(row) {
+  dialogLocale.value = 'zh';
+  translations.value = {};
+  transForm.name = '';
+  transForm.description = '';
+  transForm.narration = '';
+  transForm.audio = '';
+  transExists.value = false;
   if (row) {
     form.id = row.id;
     form.name = row.name;
@@ -140,6 +257,7 @@ function openDialog(row) {
     form.fence = row.fence || null;
     form.isAudition = !!row.is_audition;
     form.isMustListen = !!row.is_must_listen;
+    loadTranslations();
   } else {
     form.id = null;
     form.name = '';
@@ -195,4 +313,5 @@ async function toggleStatus(row, val) {
 .thumb { width: 56px; height: 38px; border-radius: 4px; flex: none; }
 .thumb-empty { display: flex; align-items: center; justify-content: center; background: #f0f2f5; color: #c0c4cc; font-size: 12px; }
 .spot-name { font-weight: 600; }
+.trans-actions { padding-left: 130px; }
 </style>

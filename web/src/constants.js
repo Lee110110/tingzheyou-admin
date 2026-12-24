@@ -207,6 +207,12 @@ export const VIRTUAL_ITEM_CHANNELS = [
   { pay_channel: 'HUAWEI_IAP', label: '华为内支付', status: 'RESERVED', terminal: 'HARMONY', note: '预留：鸿蒙 App 内支付' },
 ];
 
+// 多语言内容语言（景区/景点翻译子表 locale；中文为主表源数据）——新增语言在此加一行
+export const CONTENT_LOCALES = [
+  { code: 'en', label: 'English', short: 'EN' },
+  { code: 'ru', label: 'Русский', short: 'RU' },
+];
+
 // 定价方案适用支付渠道（ALL=全部支付渠道）
 export const PLAN_PAY_CHANNEL_OPTIONS = [
   { value: 'ALL', label: '全部支付渠道' },

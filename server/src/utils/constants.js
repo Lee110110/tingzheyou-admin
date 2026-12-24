@@ -85,6 +85,14 @@ const PAY_ENTRIES = [
   { terminal: 'H5', pay_channel: 'ALIPAY', pay_route: 'ALL', terminal_desc: '外部浏览器', phase: 'RESERVED', sort: 42 },
 ];
 
+// 多语言内容语言（景区/景点翻译子表 locale；中文为主表源数据，不在翻译表内）
+// 新增语言：在此字典加一行即可，表结构 / 接口 / 页面无需改动
+const CONTENT_LOCALES = [
+  { code: 'en', label: 'English', short: 'EN' },
+  { code: 'ru', label: 'Русский', short: 'RU' },
+];
+const CONTENT_LOCALE_CODES = CONTENT_LOCALES.map(l => l.code);
+
 // 用户渠道（小程序/iOS/安卓/鸿蒙/H5；APP 已拆分为 IOS/ANDROID/HARMONY，标签保留 APP 用于展示历史数据）
 const USER_CHANNELS = ['MINI_PROGRAM', 'IOS', 'ANDROID', 'HARMONY', 'H5'];
 const USER_CHANNEL_LABELS = { MINI_PROGRAM: '小程序', IOS: 'iOS', ANDROID: '安卓', HARMONY: '鸿蒙', H5: 'H5', APP: 'APP(历史)' };
@@ -110,6 +118,7 @@ module.exports = {
   ORDER_TYPE, ORDER_TYPE_LABELS, PAY_STATUS, PAY_STATUS_LABELS, FULFILL_STATUS, FULFILL_STATUS_LABELS, CLOSE_TYPE_LABELS,
   PAY_CHANNELS, PAY_CHANNEL_LABELS, PAY_METHOD_LABELS,
   VIRTUAL_ITEM_CHANNELS, VIRTUAL_ITEM_CHANNEL_LABELS, PLAN_PAY_CHANNELS, PAY_ENTRIES,
+  CONTENT_LOCALES, CONTENT_LOCALE_CODES,
   USER_CHANNELS, USER_CHANNEL_LABELS,
   MEMBERSHIP_STATUS, MEMBERSHIP_STATUS_LABELS,
   CONTENT_TYPES, CONTENT_TYPE_LABELS, LINK_TYPES, LINK_TYPE_LABELS,

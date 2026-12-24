@@ -36,6 +36,14 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="翻译" width="110">
+          <template #default="{ row }">
+            <el-tag
+              v-for="l in CONTENT_LOCALES" :key="l.code" size="small" style="margin-right: 4px"
+              :type="hasLocale(row.locales, l.code) ? 'success' : 'info'"
+            >{{ l.short }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="国家 / 省市" width="200">
           <template #default="{ row }">
             {{ row.country || '-' }} · {{ regionNames[row.province_code] || row.province_code }}{{ row.city_code ? ' / ' + (regionNames[row.city_code] || row.city_code) : '' }}
@@ -81,7 +89,12 @@
     </el-card>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑景区' : '新增景区'" width="640px">
-      <el-form label-width="100px">
+      <el-radio-group v-model="dialogLocale" style="margin-bottom: 14px">
+        <el-radio-button value="zh">中文(源)</el-radio-button>
+        <el-radio-button v-for="l in CONTENT_LOCALES" :key="l.code" :value="l.code">{{ l.label }}</el-radio-button>
+      </el-radio-group>
+
+      <el-form v-if="dialogLocale === 'zh'" label-width="100px">
         <el-form-item label="景区名称" required>
           <el-input v-model="form.name" placeholder="请输入景区名称" />
         </el-form-item>
@@ -115,20 +128,55 @@
           <FenceEditor v-model="form.fence" />
         </el-form-item>
       </el-form>
+
+      <el-form v-else label-width="130px">
+        <el-alert v-if="!form.id" type="info" :closable="false" show-icon title="请先保存景区（中文）后再添加该语言翻译" />
+        <template v-else>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 名称`" required>
+            <el-input v-model="transForm.name" :placeholder="`请输入 ${localeLabel(dialogLocale)} 景区名称`" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 国家`">
+            <el-input v-model="transForm.country" :placeholder="`请输入 ${localeLabel(dialogLocale)} 国家名称`" style="width: 240px" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 所在省市`">
+            <RegionCascader v-model="transForm.region" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 开门时间`">
+            <el-input v-model="transForm.openTime" placeholder="如 08:30-17:00" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 景区地点`">
+            <el-input v-model="transForm.address" placeholder="详细地址" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 景区描述`">
+            <el-input v-model="transForm.description" type="textarea" :rows="4" />
+          </el-form-item>
+          <el-form-item :label="`${localeLabel(dialogLocale)} 播报内容`">
+            <AudioUpload v-model="transForm.broadcastAudio" hint="50MB 内" />
+          </el-form-item>
+          <div class="trans-actions">
+            <el-button type="primary" :loading="transSaving" @click="saveTranslation">保存该语言</el-button>
+            <el-button v-if="transExists" type="danger" plain @click="removeTranslation">删除该语言</el-button>
+          </div>
+        </template>
+      </el-form>
+
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <template v-if="dialogLocale === 'zh'">
+          <el-button @click="dialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        </template>
+        <el-button v-else @click="dialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { scenicApi } from '../../api';
-import { SCENIC_LEVEL_OPTIONS, SCENIC_LEVEL_LABELS, PAGE_SIZE } from '../../constants';
+import { SCENIC_LEVEL_OPTIONS, SCENIC_LEVEL_LABELS, PAGE_SIZE, CONTENT_LOCALES } from '../../constants';
 import RegionCascader from '../../components/RegionCascader.vue';
 import ImageUpload from '../../components/ImageUpload.vue';
 import AudioUpload from '../../components/AudioUpload.vue';
@@ -148,6 +196,82 @@ const saving = ref(false);
 const form = reactive({
   id: null, name: '', country: '中国', region: [], level: 'OTHER', openTime: '', address: '', description: '', coverImage: '', broadcastAudio: '', fence: null,
 });
+
+// ---------- 多语言内容（景区翻译 en / ru；中文为主表源数据） ----------
+const dialogLocale = ref('zh');
+const translations = ref({}); // locale -> 翻译行
+const transForm = reactive({
+  name: '', country: '', region: [],
+  openTime: '', address: '', description: '', broadcastAudio: '',
+});
+const transExists = ref(false);
+const transSaving = ref(false);
+
+const localeLabel = code => (CONTENT_LOCALES.find(l => l.code === code) || {}).label || code;
+const hasLocale = (locales, code) => String(locales || '').split(',').includes(code);
+
+function fillTransForm(t) {
+  transForm.name = t ? t.name : '';
+  transForm.country = t ? (t.country || '') : '';
+  transForm.region = t && t.province_code ? [t.province_code, t.city_code].filter(Boolean) : [];
+  transForm.openTime = t ? (t.open_time || '') : '';
+  transForm.address = t ? (t.address || '') : '';
+  transForm.description = t ? (t.description || '') : '';
+  transForm.broadcastAudio = t ? (t.broadcast_audio || '') : '';
+  transExists.value = !!t;
+}
+
+watch(dialogLocale, loc => {
+  if (loc === 'zh') return;
+  fillTransForm(translations.value[loc]);
+});
+
+async function loadTranslations() {
+  if (!form.id) { translations.value = {}; return; }
+  const rows = await scenicApi.areaTranslations(form.id);
+  const map = {};
+  (rows || []).forEach(r => { map[r.locale] = r; });
+  translations.value = map;
+  if (dialogLocale.value !== 'zh') fillTransForm(map[dialogLocale.value]);
+}
+
+async function saveTranslation() {
+  if (!form.id) return;
+  if (!String(transForm.name || '').trim()) {
+    return ElMessage.warning(`请输入 ${localeLabel(dialogLocale.value)} 景区名称`);
+  }
+  transSaving.value = true;
+  try {
+    await scenicApi.saveAreaTranslation(form.id, dialogLocale.value, {
+      name: String(transForm.name).trim(),
+      country: String(transForm.country || '').trim(),
+      provinceCode: String((transForm.region && transForm.region[0]) || '').trim(),
+      cityCode: String((transForm.region && transForm.region[1]) || '').trim(),
+      openTime: String(transForm.openTime || '').trim(),
+      address: String(transForm.address || '').trim(),
+      description: transForm.description || '',
+      broadcastAudio: transForm.broadcastAudio || '',
+    });
+    ElMessage.success('已保存');
+    await loadTranslations();
+    load();
+  } finally {
+    transSaving.value = false;
+  }
+}
+
+async function removeTranslation() {
+  if (!form.id) return;
+  try {
+    await ElMessageBox.confirm(
+      `确定删除该景区的 ${localeLabel(dialogLocale.value)} 翻译内容？`, '删除确认', { type: 'warning' }
+    );
+  } catch (e) { return; }
+  await scenicApi.deleteAreaTranslation(form.id, dialogLocale.value);
+  ElMessage.success('已删除');
+  await loadTranslations();
+  load();
+}
 
 onMounted(async () => {
   regionNames.value = await getRegionNames();
@@ -194,6 +318,9 @@ function goRoutes(row) {
 }
 
 function openDialog(row) {
+  dialogLocale.value = 'zh';
+  translations.value = {};
+  fillTransForm(null);
   if (row) {
     form.id = row.id;
     form.name = row.name;
@@ -206,6 +333,7 @@ function openDialog(row) {
     form.coverImage = row.cover_image || '';
     form.broadcastAudio = row.broadcast_audio || '';
     form.fence = row.fence || null;
+    loadTranslations();
   } else {
     form.id = null;
     form.name = '';
@@ -284,4 +412,5 @@ async function remove(row) {
 .thumb { width: 64px; height: 44px; border-radius: 4px; flex: none; }
 .thumb-empty { display: flex; align-items: center; justify-content: center; background: #f0f2f5; color: #c0c4cc; font-size: 12px; }
 .area-name { font-weight: 600; color: #303133; }
+.trans-actions { padding-left: 130px; }
 </style>

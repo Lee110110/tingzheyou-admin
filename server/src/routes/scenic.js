@@ -3,6 +3,7 @@ const { query, queryOne, withTransaction } = require('../config/db');
 const { wrap, ok, parsePage, like, HttpError, toInt } = require('../utils/helpers');
 const { authRequired, permRequired } = require('../middleware/auth');
 const opLog = require('../services/opLog');
+const { CONTENT_LOCALE_CODES } = require('../utils/constants');
 
 // 围栏写入：对象 JSON 化，空值存 NULL
 const fenceVal = f => (f && typeof f === 'object' ? JSON.stringify(f) : null);
@@ -23,7 +24,8 @@ router.get('/list', wrap(async (req, res) => {
   const total = (await queryOne(`SELECT COUNT(*) AS c FROM scenic_area a WHERE ${whereSql}`, params)).c;
   const list = await query(
     `SELECT a.*,
-       (SELECT COUNT(*) FROM scenic_spot s WHERE s.scenic_area_id = a.id AND s.is_deleted = 0) AS spot_count
+       (SELECT COUNT(*) FROM scenic_spot s WHERE s.scenic_area_id = a.id AND s.is_deleted = 0) AS spot_count,
+       (SELECT GROUP_CONCAT(DISTINCT t.locale ORDER BY t.locale) FROM area_translations t WHERE t.scenic_area_id = a.id) AS locales
      FROM scenic_area a WHERE ${whereSql} ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`,
     [...params, pageSize, offset]
   );
@@ -143,9 +145,133 @@ function pickSpot(body) {
   };
 }
 
+// ---------- 多语言内容（景区 / 景点翻译；中文为主表源数据，同一对象跨语言共用同一 id） ----------
+
+function normalizeLocale(raw) {
+  const code = String(raw || '').trim().toLowerCase();
+  if (!CONTENT_LOCALE_CODES.includes(code)) throw new HttpError('不支持的语言');
+  return code;
+}
+
+// 景区翻译列表
+router.get('/:id/translations', wrap(async (req, res) => {
+  const area = await queryOne('SELECT id FROM scenic_area WHERE id = ? AND is_deleted = 0', [req.params.id]);
+  if (!area) throw new HttpError('景区不存在', 404);
+  const list = await query('SELECT * FROM area_translations WHERE scenic_area_id = ? ORDER BY locale', [req.params.id]);
+  ok(res, list);
+}));
+
+// 保存景区翻译（upsert：有则更新，无则新增）
+// 外语展示字段：名称（必填）、国家、省市、开门时间、景区地点、景区描述、播报内容音频
+// （景区级别 / 封面图 / 围栏为语言无关字段，不翻译）
+router.put('/:id/translations/:locale', wrap(async (req, res) => {
+  const area = await queryOne('SELECT id, name FROM scenic_area WHERE id = ? AND is_deleted = 0', [req.params.id]);
+  if (!area) throw new HttpError('景区不存在', 404);
+  const locale = normalizeLocale(req.params.locale);
+  const body = req.body || {};
+  const name = String(body.name || '').trim();
+  if (!name) throw new HttpError('请输入该语言的景区名称');
+  const country = String(body.country || '').trim();
+  const provinceCode = String(body.provinceCode || '').trim();
+  const cityCode = String(body.cityCode || '').trim();
+  const openTime = String(body.openTime || '').trim();
+  const address = String(body.address || '').trim();
+  const description = body.description || '';
+  const broadcastAudio = body.broadcastAudio || '';
+  const before = await queryOne(
+    'SELECT * FROM area_translations WHERE scenic_area_id = ? AND locale = ?',
+    [area.id, locale]
+  );
+  await query(
+    `INSERT INTO area_translations (scenic_area_id, locale, name, country, province_code, city_code,
+       open_time, address, description, broadcast_audio, updated_by)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE name=VALUES(name), country=VALUES(country), province_code=VALUES(province_code),
+       city_code=VALUES(city_code), open_time=VALUES(open_time), address=VALUES(address),
+       description=VALUES(description), broadcast_audio=VALUES(broadcast_audio), updated_by=VALUES(updated_by)`,
+    [area.id, locale, name, country, provinceCode, cityCode, openTime, address, description, broadcastAudio, req.adminUser.username]
+  );
+  const after = await queryOne(
+    'SELECT * FROM area_translations WHERE scenic_area_id = ? AND locale = ?',
+    [area.id, locale]
+  );
+  await opLog.record({ req, module: 'scenic', action: '保存景区翻译', target: `${area.name} / ${locale}`, before, after });
+  ok(res, after);
+}));
+
+// 删除景区翻译
+router.delete('/:id/translations/:locale', wrap(async (req, res) => {
+  const area = await queryOne('SELECT id, name FROM scenic_area WHERE id = ? AND is_deleted = 0', [req.params.id]);
+  if (!area) throw new HttpError('景区不存在', 404);
+  const locale = normalizeLocale(req.params.locale);
+  const before = await queryOne(
+    'SELECT * FROM area_translations WHERE scenic_area_id = ? AND locale = ?',
+    [area.id, locale]
+  );
+  if (!before) throw new HttpError('该语言翻译不存在', 404);
+  await query('DELETE FROM area_translations WHERE id = ?', [before.id]);
+  await opLog.record({ req, module: 'scenic', action: '删除景区翻译', target: `${area.name} / ${locale}`, before });
+  ok(res);
+}));
+
+// 景点翻译列表
+router.get('/spots/:spotId/translations', wrap(async (req, res) => {
+  const spot = await queryOne('SELECT id FROM scenic_spot WHERE id = ? AND is_deleted = 0', [req.params.spotId]);
+  if (!spot) throw new HttpError('景点不存在', 404);
+  const list = await query('SELECT * FROM spot_translations WHERE scenic_spot_id = ? ORDER BY locale', [req.params.spotId]);
+  ok(res, list);
+}));
+
+// 保存景点翻译（upsert：有则更新，无则新增）
+router.put('/spots/:spotId/translations/:locale', wrap(async (req, res) => {
+  const spot = await queryOne('SELECT id, name FROM scenic_spot WHERE id = ? AND is_deleted = 0', [req.params.spotId]);
+  if (!spot) throw new HttpError('景点不存在', 404);
+  const locale = normalizeLocale(req.params.locale);
+  const body = req.body || {};
+  const name = String(body.name || '').trim();
+  if (!name) throw new HttpError('请输入该语言的景点名称');
+  const description = body.description || '';
+  const narration = body.narration || '';
+  const audio = body.audio || '';
+  const before = await queryOne(
+    'SELECT * FROM spot_translations WHERE scenic_spot_id = ? AND locale = ?',
+    [spot.id, locale]
+  );
+  await query(
+    `INSERT INTO spot_translations (scenic_spot_id, locale, name, description, narration, audio, updated_by)
+     VALUES (?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE name=VALUES(name), description=VALUES(description), narration=VALUES(narration),
+       audio=VALUES(audio), updated_by=VALUES(updated_by)`,
+    [spot.id, locale, name, description, narration, audio, req.adminUser.username]
+  );
+  const after = await queryOne(
+    'SELECT * FROM spot_translations WHERE scenic_spot_id = ? AND locale = ?',
+    [spot.id, locale]
+  );
+  await opLog.record({ req, module: 'scenic', action: '保存景点翻译', target: `${spot.name} / ${locale}`, before, after });
+  ok(res, after);
+}));
+
+// 删除景点翻译
+router.delete('/spots/:spotId/translations/:locale', wrap(async (req, res) => {
+  const spot = await queryOne('SELECT id, name FROM scenic_spot WHERE id = ? AND is_deleted = 0', [req.params.spotId]);
+  if (!spot) throw new HttpError('景点不存在', 404);
+  const locale = normalizeLocale(req.params.locale);
+  const before = await queryOne(
+    'SELECT * FROM spot_translations WHERE scenic_spot_id = ? AND locale = ?',
+    [spot.id, locale]
+  );
+  if (!before) throw new HttpError('该语言翻译不存在', 404);
+  await query('DELETE FROM spot_translations WHERE id = ?', [before.id]);
+  await opLog.record({ req, module: 'scenic', action: '删除景点翻译', target: `${spot.name} / ${locale}`, before });
+  ok(res);
+}));
+
 router.get('/:id/spots', wrap(async (req, res) => {
   const list = await query(
-    'SELECT * FROM scenic_spot WHERE scenic_area_id = ? AND is_deleted = 0 ORDER BY created_at DESC, id DESC',
+    `SELECT s.*,
+       (SELECT GROUP_CONCAT(DISTINCT t.locale ORDER BY t.locale) FROM spot_translations t WHERE t.scenic_spot_id = s.id) AS locales
+     FROM scenic_spot s WHERE s.scenic_area_id = ? AND s.is_deleted = 0 ORDER BY s.created_at DESC, s.id DESC`,
     [req.params.id]
   );
   ok(res, list);
