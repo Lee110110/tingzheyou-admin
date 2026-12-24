@@ -47,6 +47,7 @@ function pickArea(body) {
     open_time: b.openTime || '',
     province_code: b.provinceCode || '',
     city_code: b.cityCode || '',
+    country: String(b.country || '').trim(),
     address: b.address || '',
     fence: b.fence || null,
   };
@@ -55,10 +56,11 @@ function pickArea(body) {
 router.post('/', wrap(async (req, res) => {
   const data = pickArea(req.body);
   if (!data.name) throw new HttpError('请输入景区名称');
+  if (!data.country) throw new HttpError('请输入景区所在国家');
   if (!data.province_code || !data.city_code) throw new HttpError('请选择景区所在省市');
   const result = await query(
-    'INSERT INTO scenic_area (name, description, cover_image, broadcast_audio, level, open_time, province_code, city_code, address, fence, status) VALUES (?,?,?,?,?,?,?,?,?,?,1)',
-    [data.name, data.description, data.cover_image, data.broadcast_audio, data.level, data.open_time, data.province_code, data.city_code, data.address, fenceVal(data.fence)]
+    'INSERT INTO scenic_area (name, description, cover_image, broadcast_audio, level, open_time, province_code, city_code, country, address, fence, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)',
+    [data.name, data.description, data.cover_image, data.broadcast_audio, data.level, data.open_time, data.province_code, data.city_code, data.country, data.address, fenceVal(data.fence)]
   );
   const created = await queryOne('SELECT * FROM scenic_area WHERE id = ?', [result.insertId]);
   await opLog.record({ req, module: 'scenic', action: '新增景区', target: created.name, after: created });
@@ -70,10 +72,11 @@ router.put('/:id', wrap(async (req, res) => {
   if (!before) throw new HttpError('景区不存在', 404);
   const data = pickArea(req.body);
   if (!data.name) throw new HttpError('请输入景区名称');
+  if (!data.country) throw new HttpError('请输入景区所在国家');
   if (!data.province_code || !data.city_code) throw new HttpError('请选择景区所在省市');
   await query(
-    'UPDATE scenic_area SET name=?, description=?, cover_image=?, broadcast_audio=?, level=?, open_time=?, province_code=?, city_code=?, address=?, fence=? WHERE id=?',
-    [data.name, data.description, data.cover_image, data.broadcast_audio, data.level, data.open_time, data.province_code, data.city_code, data.address, fenceVal(data.fence), req.params.id]
+    'UPDATE scenic_area SET name=?, description=?, cover_image=?, broadcast_audio=?, level=?, open_time=?, province_code=?, city_code=?, country=?, address=?, fence=? WHERE id=?',
+    [data.name, data.description, data.cover_image, data.broadcast_audio, data.level, data.open_time, data.province_code, data.city_code, data.country, data.address, fenceVal(data.fence), req.params.id]
   );
   const after = await queryOne('SELECT * FROM scenic_area WHERE id = ?', [req.params.id]);
   await opLog.record({ req, module: 'scenic', action: '编辑景区', target: after.name, before, after });

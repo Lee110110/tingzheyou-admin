@@ -9,6 +9,7 @@ const path = require('path');
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 const regionData = require('./region');
+const { PAY_ENTRIES } = require('../../utils/constants');
 
 const DB_NAME = process.env.DB_NAME || 'tingzheyou_admin';
 
@@ -102,10 +103,15 @@ async function main() {
   await conn.query(
     "INSERT INTO sys_config (config_key, config_value, remark) VALUES ('pay_expire_minutes', '30', '待支付订单超时自动关闭（分钟）'), ('max_cumulative_months', '36', '时长卡同范围累计有效期上限（月），C 端重复购买校验用，见需求文档 7.11') ON DUPLICATE KEY UPDATE remark = VALUES(remark)"
   );
-  // 支付渠道预置配置（本期：小程序虚拟支付的两个入口；幂等）
-  await conn.query(
-    "INSERT IGNORE INTO pay_channel_config (pay_channel, pay_method, terminal, terminal_desc, platform_status, business_enabled, sort) VALUES ('WECHAT_VIRTUAL','WECHAT','MINI_PROGRAM','安卓及其他支持终端',0,0,1), ('WECHAT_VIRTUAL','APPLE_IAP','MINI_PROGRAM','iOS',0,0,2)"
-  );
+  // 支付设置：合法支付入口矩阵预置（终端 × 支付渠道 × 分流；幂等，不覆盖已有平台开通/业务启停状态）
+  for (const e of PAY_ENTRIES) {
+    await conn.query(
+      `INSERT INTO pay_channel_config (pay_channel, pay_route, terminal, terminal_desc, phase, platform_status, business_enabled, sort)
+       VALUES (?,?,?,?,?,0,0,?)
+       ON DUPLICATE KEY UPDATE terminal_desc=VALUES(terminal_desc), phase=VALUES(phase), sort=VALUES(sort)`,
+      [e.pay_channel, e.pay_route, e.terminal, e.terminal_desc, e.phase, e.sort]
+    );
+  }
 
   await conn.end();
   console.log('[init] 初始化完成。执行 npm run demo 可写入演示业务数据。');

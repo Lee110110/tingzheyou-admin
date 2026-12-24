@@ -6,7 +6,7 @@ const opLog = require('../services/opLog');
 
 router.use(authRequired, permRequired('payment'));
 
-// 支付设置：支付渠道 × 支付方式 × 适用终端 的启停配置
+// 支付设置：合法支付入口矩阵（终端 × 支付渠道 × 分流）的启停配置
 router.get('/configs', wrap(async (req, res) => {
   const list = await query('SELECT * FROM pay_channel_config ORDER BY sort, id');
   ok(res, list);
@@ -15,6 +15,9 @@ router.get('/configs', wrap(async (req, res) => {
 router.put('/configs/:id', wrap(async (req, res) => {
   const before = await queryOne('SELECT * FROM pay_channel_config WHERE id = ?', [toInt(req.params.id)]);
   if (!before) throw new HttpError('支付配置不存在', 404);
+  if (before.phase !== 'ACTIVE') {
+    throw new HttpError('该支付入口为预留入口，尚未接入，暂不可配置');
+  }
   const body = req.body || {};
   const platformStatus = body.platformStatus === undefined ? before.platform_status : (body.platformStatus ? 1 : 0);
   const businessEnabled = body.businessEnabled === undefined ? before.business_enabled : (body.businessEnabled ? 1 : 0);
@@ -29,7 +32,7 @@ router.put('/configs/:id', wrap(async (req, res) => {
   const after = await queryOne('SELECT * FROM pay_channel_config WHERE id = ?', [before.id]);
   await opLog.record({
     req, module: 'payment', action: '修改支付设置',
-    target: `${before.pay_channel}/${before.pay_method}/${before.terminal}`,
+    target: `${before.terminal}/${before.pay_channel}/${before.pay_route}`,
     before, after,
   });
   ok(res, after);

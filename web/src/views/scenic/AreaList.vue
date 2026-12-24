@@ -36,9 +36,9 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="所在省市" width="180">
+        <el-table-column label="国家 / 省市" width="200">
           <template #default="{ row }">
-            {{ regionNames[row.province_code] || row.province_code }}{{ row.city_code ? ' / ' + (regionNames[row.city_code] || row.city_code) : '' }}
+            {{ row.country || '-' }} · {{ regionNames[row.province_code] || row.province_code }}{{ row.city_code ? ' / ' + (regionNames[row.city_code] || row.city_code) : '' }}
           </template>
         </el-table-column>
         <el-table-column prop="open_time" label="开门时间" width="160" show-overflow-tooltip />
@@ -84,6 +84,9 @@
       <el-form label-width="100px">
         <el-form-item label="景区名称" required>
           <el-input v-model="form.name" placeholder="请输入景区名称" />
+        </el-form-item>
+        <el-form-item label="国家" required>
+          <el-input v-model="form.country" placeholder="请输入国家" style="width: 220px" />
         </el-form-item>
         <el-form-item label="所在省市" required>
           <RegionCascader v-model="form.region" />
@@ -143,7 +146,7 @@ const query = reactive({ region: [], level: '', keyword: '' });
 const dialogVisible = ref(false);
 const saving = ref(false);
 const form = reactive({
-  id: null, name: '', region: [], level: 'OTHER', openTime: '', address: '', description: '', coverImage: '', broadcastAudio: '', fence: null,
+  id: null, name: '', country: '中国', region: [], level: 'OTHER', openTime: '', address: '', description: '', coverImage: '', broadcastAudio: '', fence: null,
 });
 
 onMounted(async () => {
@@ -194,6 +197,7 @@ function openDialog(row) {
   if (row) {
     form.id = row.id;
     form.name = row.name;
+    form.country = row.country || '';
     form.region = row.province_code ? [row.province_code, row.city_code].filter(Boolean) : [];
     form.level = row.level;
     form.openTime = row.open_time;
@@ -205,6 +209,7 @@ function openDialog(row) {
   } else {
     form.id = null;
     form.name = '';
+    form.country = '中国';
     form.region = [];
     form.level = 'OTHER';
     form.openTime = '';
@@ -219,9 +224,11 @@ function openDialog(row) {
 
 async function save() {
   if (!form.name) return ElMessage.warning('请输入景区名称');
+  if (!String(form.country || '').trim()) return ElMessage.warning('请输入景区所在国家');
   if (!form.region.length) return ElMessage.warning('请选择所在省市');
   const body = {
     name: form.name,
+    country: String(form.country).trim(),
     provinceCode: form.region[0],
     cityCode: form.region[1] || '',
     level: form.level,

@@ -57,8 +57,10 @@ async function main() {
   `);
   console.log('[migrate-v10] pay_channel_config 表已就绪');
 
+  // v15 之后 pay_method 已重命名为 pay_route：兼容重复执行
+  const routeCol = (await colExists(conn, 'pay_channel_config', 'pay_route')) ? 'pay_route' : 'pay_method';
   await conn.query(`
-    INSERT IGNORE INTO pay_channel_config (pay_channel, pay_method, terminal, terminal_desc, platform_status, business_enabled, sort)
+    INSERT IGNORE INTO pay_channel_config (pay_channel, ${routeCol}, terminal, terminal_desc, platform_status, business_enabled, sort)
     VALUES
       ('WECHAT_VIRTUAL', 'WECHAT', 'MINI_PROGRAM', '安卓及其他支持终端', 0, 0, 1),
       ('WECHAT_VIRTUAL', 'APPLE_IAP', 'MINI_PROGRAM', 'iOS', 0, 0, 2)

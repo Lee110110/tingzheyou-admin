@@ -63,8 +63,8 @@ async function main() {
   const areaId = {};
   for (const [key, name, level, prov, city, desc, openTime, address, status] of areas) {
     const r = await query(
-      'INSERT INTO scenic_area (name, description, level, open_time, province_code, city_code, address, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
-      [name, desc, level, openTime, prov, city, address, status, ts(hoursAgo(24 * 30))]
+      'INSERT INTO scenic_area (name, description, level, open_time, province_code, city_code, country, address, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [name, desc, level, openTime, prov, city, '中国', address, status, ts(hoursAgo(24 * 30))]
     );
     areaId[key] = r.insertId;
   }

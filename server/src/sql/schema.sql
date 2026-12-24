@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS scenic_area (
   open_time VARCHAR(100) NOT NULL DEFAULT '' COMMENT '开门时间（文本）',
   province_code VARCHAR(20) NOT NULL DEFAULT '',
   city_code VARCHAR(20) NOT NULL DEFAULT '',
+  country VARCHAR(100) NOT NULL DEFAULT '' COMMENT '国家（必填）',
   address VARCHAR(200) NOT NULL DEFAULT '' COMMENT '景区地点',
   fence JSON NULL COMMENT '围栏：{type:"FREE",points:[{lng,lat}×4]} 或 {type:"RADIUS",center:{lng,lat},radius:米}，NULL=未设置',
   status TINYINT NOT NULL DEFAULT 1 COMMENT '1上架 0下架',
@@ -306,17 +307,18 @@ CREATE TABLE IF NOT EXISTS order_refund (
 CREATE TABLE IF NOT EXISTS pay_channel_config (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   pay_channel VARCHAR(30) NOT NULL COMMENT '支付渠道：WECHAT_PAY/WECHAT_VIRTUAL/APPLE_IAP/ALIPAY/GOOGLE_PLAY/HUAWEI_IAP',
-  pay_method VARCHAR(30) NOT NULL COMMENT '实际支付方式：WECHAT/APPLE_IAP/ALIPAY/GOOGLE_PLAY/HUAWEI_IAP',
+  pay_route VARCHAR(30) NOT NULL DEFAULT 'ALL' COMMENT '分流方式：仅小程序虚拟支付用于区分设备（WECHAT/APPLE_IAP）；其余入口为 ALL',
   terminal VARCHAR(20) NOT NULL COMMENT '适用终端：MINI_PROGRAM/IOS/ANDROID/HARMONY/H5',
-  terminal_desc VARCHAR(100) NOT NULL DEFAULT '' COMMENT '适用终端展示文案（如：安卓及其他支持终端 / iOS）',
+  terminal_desc VARCHAR(100) NOT NULL DEFAULT '' COMMENT '适用设备展示文案（如：安卓及其他支持终端 / iOS）',
+  phase VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '接入阶段：ACTIVE已接入 / RESERVED预留未接入',
   platform_status TINYINT NOT NULL DEFAULT 0 COMMENT '平台开通状态：1已开通 0未开通（运营手动标记）',
   business_enabled TINYINT NOT NULL DEFAULT 0 COMMENT '业务启停：1启用 0停用（关闭后停止新下单，已支付订单继续履约退款）',
   sort INT NOT NULL DEFAULT 0,
   updated_by VARCHAR(50) NOT NULL DEFAULT '',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_channel_method_terminal (pay_channel, pay_method, terminal)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='支付渠道配置（支付渠道 × 支付方式 × 适用终端）';
+  UNIQUE KEY uk_channel_route_terminal (pay_channel, pay_route, terminal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='支付入口配置（终端 × 支付渠道 × 分流）';
 
 -- ---------- 虚拟商品（SKU ↔ 平台商品映射） ----------
 

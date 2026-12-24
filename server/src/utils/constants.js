@@ -68,6 +68,23 @@ const VIRTUAL_ITEM_CHANNEL_LABELS = Object.fromEntries(VIRTUAL_ITEM_CHANNELS.map
 // 定价方案适用支付渠道（ALL=全部支付渠道）
 const PLAN_PAY_CHANNELS = ['ALL', ...PAY_CHANNELS];
 
+// 支付设置：合法支付入口清单（终端 × 支付渠道 × 分流；受平台规则约束的受限组合）
+// phase：ACTIVE=本期已接入（可配置平台开通状态与业务启停）；RESERVED=预留（页面展示、暂不可配置）
+// pay_route：分流方式，仅小程序虚拟支付用于区分设备（WECHAT=安卓等 / APPLE_IAP=iOS）；其余入口为 ALL
+const PAY_ENTRIES = [
+  { terminal: 'MINI_PROGRAM', pay_channel: 'WECHAT_VIRTUAL', pay_route: 'WECHAT', terminal_desc: '安卓及其他支持终端', phase: 'ACTIVE', sort: 1 },
+  { terminal: 'MINI_PROGRAM', pay_channel: 'WECHAT_VIRTUAL', pay_route: 'APPLE_IAP', terminal_desc: 'iOS', phase: 'ACTIVE', sort: 2 },
+  { terminal: 'IOS', pay_channel: 'APPLE_IAP', pay_route: 'ALL', terminal_desc: '全部设备', phase: 'RESERVED', sort: 11 },
+  { terminal: 'ANDROID', pay_channel: 'WECHAT_PAY', pay_route: 'ALL', terminal_desc: '全部设备', phase: 'RESERVED', sort: 21 },
+  { terminal: 'ANDROID', pay_channel: 'ALIPAY', pay_route: 'ALL', terminal_desc: '全部设备', phase: 'RESERVED', sort: 22 },
+  { terminal: 'ANDROID', pay_channel: 'HUAWEI_IAP', pay_route: 'ALL', terminal_desc: '华为设备', phase: 'RESERVED', sort: 23 },
+  { terminal: 'ANDROID', pay_channel: 'GOOGLE_PLAY', pay_route: 'ALL', terminal_desc: '海外', phase: 'RESERVED', sort: 24 },
+  { terminal: 'HARMONY', pay_channel: 'HUAWEI_IAP', pay_route: 'ALL', terminal_desc: '全部设备', phase: 'RESERVED', sort: 31 },
+  { terminal: 'HARMONY', pay_channel: 'WECHAT_PAY', pay_route: 'ALL', terminal_desc: '待验证', phase: 'RESERVED', sort: 32 },
+  { terminal: 'H5', pay_channel: 'WECHAT_PAY', pay_route: 'ALL', terminal_desc: '微信内浏览器', phase: 'RESERVED', sort: 41 },
+  { terminal: 'H5', pay_channel: 'ALIPAY', pay_route: 'ALL', terminal_desc: '外部浏览器', phase: 'RESERVED', sort: 42 },
+];
+
 // 用户渠道（小程序/iOS/安卓/鸿蒙/H5；APP 已拆分为 IOS/ANDROID/HARMONY，标签保留 APP 用于展示历史数据）
 const USER_CHANNELS = ['MINI_PROGRAM', 'IOS', 'ANDROID', 'HARMONY', 'H5'];
 const USER_CHANNEL_LABELS = { MINI_PROGRAM: '小程序', IOS: 'iOS', ANDROID: '安卓', HARMONY: '鸿蒙', H5: 'H5', APP: 'APP(历史)' };
@@ -92,7 +109,7 @@ module.exports = {
   REDEEM_VALID, REDEEM_VALID_LABELS, REDEEM_BATCH_STATUS, REDEEM_BATCH_STATUS_LABELS, CODE_STATUS, CODE_STATUS_LABELS,
   ORDER_TYPE, ORDER_TYPE_LABELS, PAY_STATUS, PAY_STATUS_LABELS, FULFILL_STATUS, FULFILL_STATUS_LABELS, CLOSE_TYPE_LABELS,
   PAY_CHANNELS, PAY_CHANNEL_LABELS, PAY_METHOD_LABELS,
-  VIRTUAL_ITEM_CHANNELS, VIRTUAL_ITEM_CHANNEL_LABELS, PLAN_PAY_CHANNELS,
+  VIRTUAL_ITEM_CHANNELS, VIRTUAL_ITEM_CHANNEL_LABELS, PLAN_PAY_CHANNELS, PAY_ENTRIES,
   USER_CHANNELS, USER_CHANNEL_LABELS,
   MEMBERSHIP_STATUS, MEMBERSHIP_STATUS_LABELS,
   CONTENT_TYPES, CONTENT_TYPE_LABELS, LINK_TYPES, LINK_TYPE_LABELS,
