@@ -19,6 +19,7 @@ router.get('/list', wrap(async (req, res) => {
   if (req.query.provinceCode) { where.push('a.province_code = ?'); params.push(req.query.provinceCode); }
   if (req.query.cityCode) { where.push('a.city_code = ?'); params.push(req.query.cityCode); }
   if (req.query.level) { where.push('a.level = ?'); params.push(req.query.level); }
+  if (req.query.country) { where.push('a.country LIKE ?'); params.push(like(req.query.country)); }
   if (req.query.keyword) { where.push('a.name LIKE ?'); params.push(like(req.query.keyword)); }
   const whereSql = where.join(' AND ');
   const total = (await queryOne(`SELECT COUNT(*) AS c FROM scenic_area a WHERE ${whereSql}`, params)).c;

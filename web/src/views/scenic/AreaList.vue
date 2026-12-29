@@ -6,6 +6,7 @@
         <el-select v-model="query.level" placeholder="级别" clearable style="width: 120px">
           <el-option v-for="o in SCENIC_LEVEL_OPTIONS" :key="o.value" :value="o.value" :label="o.label" />
         </el-select>
+        <el-input v-model="query.country" placeholder="国家" clearable style="width: 130px" @keyup.enter="search" />
         <el-input v-model="query.keyword" placeholder="景区名称" clearable @keyup.enter="search" />
         <el-button type="primary" @click="search">查询</el-button>
         <el-button @click="reset">重置</el-button>
@@ -189,7 +190,7 @@ const list = ref([]);
 const total = ref(0);
 const page = ref(1);
 const regionNames = ref({});
-const query = reactive({ region: [], level: '', keyword: '' });
+const query = reactive({ region: [], level: '', country: '', keyword: '' });
 
 const dialogVisible = ref(false);
 const saving = ref(false);
@@ -282,7 +283,7 @@ function buildParams() {
   return {
     page: page.value, pageSize: PAGE_SIZE,
     provinceCode: query.region[0] || '', cityCode: query.region[1] || '',
-    level: query.level || '', keyword: query.keyword || '',
+    level: query.level || '', country: query.country || '', keyword: query.keyword || '',
   };
 }
 
@@ -305,6 +306,7 @@ function search() {
 function reset() {
   query.region = [];
   query.level = '';
+  query.country = '';
   query.keyword = '';
   search();
 }
