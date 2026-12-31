@@ -62,6 +62,7 @@ async function main() {
     [13, 0, '支付设置', '/payment', 'Wallet', 11, 'payment'],
     [14, 0, '虚拟商品', '/virtual-item', 'ShoppingBag', 12, 'virtual_item'],
     [15, 0, '对账结算', '/settle', 'Money', 13, 'settle'],
+    [16, 0, '收支概览', '/finance', 'TrendCharts', 14, 'finance'],
   ];
   await conn.query('DELETE FROM menu');
   for (const m of menus) {

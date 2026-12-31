@@ -2,6 +2,7 @@ require('dotenv').config();
 const app = require('./app');
 const { closeExpiredOrders, expireMemberships } = require('./services/orderOps');
 const virtualItemSync = require('./services/virtualItemSync');
+const commissionSync = require('./services/commissionSync');
 
 const PORT = Number(process.env.PORT || 3001);
 
@@ -14,6 +15,7 @@ setInterval(() => {
   closeExpiredOrders().catch(e => console.error('[timer] closeExpiredOrders', e.message));
   expireMemberships().catch(e => console.error('[timer] expireMemberships', e.message));
   virtualItemSync.syncAllPricesFromPricing().catch(e => console.error('[timer] syncAllPricesFromPricing', e.message));
+  commissionSync.maybeSync().catch(e => console.error('[timer] commissionSync', e.message));
 }, 60 * 1000);
 
 // 虚拟商品同步轮询（平台 API 待验证，当前为本地模拟：每 5 秒检查一次同步中的记录）

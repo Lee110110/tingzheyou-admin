@@ -25,6 +25,7 @@ const routes = [
       { path: 'virtual-item', name: 'virtualItem', component: () => import('../views/virtual-item/List.vue'), meta: { perm: 'virtual_item', title: '虚拟商品' } },
       { path: 'settle', name: 'settle', component: () => import('../views/settle/List.vue'), meta: { perm: 'settle', title: '对账结算' } },
       { path: 'settle/:id', name: 'settleDetail', component: () => import('../views/settle/Detail.vue'), meta: { perm: 'settle', title: '对账批次详情' } },
+      { path: 'finance', name: 'finance', component: () => import('../views/finance/Overview.vue'), meta: { perm: 'finance', title: '收支概览' } },
       { path: 'user', name: 'user', component: () => import('../views/user/List.vue'), meta: { perm: 'user', title: '用户管理' } },
       { path: 'user/:id', name: 'userDetail', component: () => import('../views/user/Detail.vue'), meta: { perm: 'user', title: '用户详情' } },
       { path: 'recommend', name: 'recommend', component: () => import('../views/recommend/List.vue'), meta: { perm: 'recommend', title: '推荐管理' } },

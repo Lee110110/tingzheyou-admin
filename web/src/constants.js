@@ -155,13 +155,14 @@ export const LOG_MODULE_OPTIONS = [
   { value: 'payment', label: '支付设置' },
   { value: 'virtual_item', label: '虚拟商品' },
   { value: 'settle', label: '对账结算' },
+  { value: 'finance', label: '收支概览' },
   { value: 'user', label: '用户管理' },
   { value: 'system', label: '权限管理' },
   { value: 'auth', label: '登录' },
 ];
 export const LOG_MODULE_LABELS = {
   scenic: '景区管理', product: '商品管理', pricing: '定价管理', redeem: '兑换码管理',
-  recommend: '推荐管理', content: '内容位管理', order: '订单管理', payment: '支付设置', virtual_item: '虚拟商品', settle: '对账结算', user: '用户管理',
+  recommend: '推荐管理', content: '内容位管理', order: '订单管理', payment: '支付设置', virtual_item: '虚拟商品', settle: '对账结算', finance: '收支概览', user: '用户管理',
   system: '权限管理', auth: '登录', settings: '系统设置',
 };
 
@@ -239,3 +240,20 @@ export const SETTLE_DIFF_OPTIONS = [
 ];
 export const SETTLE_DIFF_LABELS = { MATCH: '平账', AMOUNT_DIFF: '金额不一致', NO_ORDER: '有账无单' };
 export const SETTLE_DIFF_TAG = { MATCH: 'success', AMOUNT_DIFF: 'warning', NO_ORDER: 'danger' };
+
+// 收支概览 · 订单佣金状态（与分佣后台佣金结果一致）
+export const COMMISSION_STATUS_OPTIONS = [
+  { value: 'NONE', label: '无归属' },
+  { value: 'PENDING', label: '待结算' },
+  { value: 'SETTLING', label: '分账中' },
+  { value: 'SETTLED', label: '已分账' },
+  { value: 'FAILED', label: '分账失败' },
+  { value: 'FROZEN', label: '冻结' },
+  { value: 'REVOKED', label: '已撤销' },
+  { value: 'OFFSET', label: '待抵扣' },
+];
+export const COMMISSION_STATUS_LABELS = Object.fromEntries(COMMISSION_STATUS_OPTIONS.map(o => [o.value, o.label]));
+export const COMMISSION_STATUS_TAG = {
+  NONE: 'info', PENDING: 'warning', SETTLING: 'warning', SETTLED: 'success',
+  FAILED: 'danger', FROZEN: 'danger', REVOKED: 'info', OFFSET: 'danger',
+};

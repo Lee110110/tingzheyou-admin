@@ -114,6 +114,14 @@ export const settleApi = {
   remove: id => del(`/settle/${id}`),
 };
 
+export const financeApi = {
+  overview: params => get('/finance/overview', params),
+  trend: params => get('/finance/overview/trend', params),
+  orders: params => get('/finance/overview/orders', params),
+  export: params => download('/finance/overview/export', params),
+  sync: data => post('/finance/commission/sync', data),
+};
+
 export const userApi = {
   list: params => get('/user/list', params),
   detail: id => get(`/user/${id}`),

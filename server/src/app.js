@@ -20,6 +20,8 @@ const systemRoutes = require('./routes/system');
 const paymentRoutes = require('./routes/payment');
 const virtualItemRoutes = require('./routes/virtualItem');
 const settleRoutes = require('./routes/settle');
+const financeRoutes = require('./routes/finance');
+const integrationRoutes = require('./routes/integration');
 
 const app = express();
 app.use(cors());
@@ -36,6 +38,7 @@ app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 const api = express.Router();
 api.use('/auth', authRoutes);
+api.use('/integration', integrationRoutes); // 内部转发接口：X-Api-Key 鉴权，不走后台登录态
 api.use(authRequired); // 其余接口均需登录
 api.use('/region', regionRoutes);
 api.use('/upload', uploadRoutes);
@@ -52,6 +55,7 @@ api.use('/system', systemRoutes);
 api.use('/payment', paymentRoutes);
 api.use('/virtual-item', virtualItemRoutes);
 api.use('/settle', settleRoutes);
+api.use('/finance', financeRoutes);
 app.use('/api/v1', api);
 
 app.use(notFoundHandler);

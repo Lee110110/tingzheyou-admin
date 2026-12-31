@@ -425,6 +425,24 @@ CREATE TABLE IF NOT EXISTS settle_bill_line (
   KEY idx_batch_diff (batch_id, diff_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='对账账单行';
 
+-- ---------- 收支概览（分佣后台只读缓存） ----------
+CREATE TABLE IF NOT EXISTS order_commission_snapshot (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  order_id BIGINT UNSIGNED NOT NULL COMMENT '系统订单ID',
+  order_no VARCHAR(32) NOT NULL COMMENT '订单号',
+  status VARCHAR(20) NOT NULL DEFAULT 'NONE' COMMENT '订单级佣金状态：NONE/PENDING/SETTLING/SETTLED/FAILED/FROZEN/REVOKED/OFFSET',
+  commission_total INT NOT NULL DEFAULT 0 COMMENT '应付佣金（分；不含已撤销）',
+  commission_paid INT NOT NULL DEFAULT 0 COMMENT '已分账佣金（分）',
+  detail JSON NULL COMMENT '佣金明细（L1/L2；受益人编号脱敏）',
+  synced_at DATETIME NULL COMMENT '最近同步时间',
+  sync_error VARCHAR(300) NOT NULL DEFAULT '' COMMENT '最近同步失败原因',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_order (order_id),
+  KEY idx_order_no (order_no),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单佣金快照（分佣后台只读缓存）';
+
 -- ---------- 推荐管理 ----------
 
 CREATE TABLE IF NOT EXISTS recommendation (
